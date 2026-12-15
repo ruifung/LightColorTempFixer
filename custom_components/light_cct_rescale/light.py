@@ -9,6 +9,7 @@ from homeassistant.components.light import ColorMode, LightEntity, LightEntityFe
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
@@ -90,10 +91,16 @@ class RescaledLight(LightEntity):
                 entity_registry_entry.device_id
             )
             if target_device is not None:
+                area = (
+                    ar.async_get(hass).async_get_area(target_device.area_id)
+                    if target_device.area_id is not None
+                    else None
+                )
                 self._attr_device_info = DeviceInfo(
                     identifiers={(DOMAIN, f"{entry.entry_id}_{target_entity_id}")},
                     name=f"{target_device.name} (CCT Rescaled)",
                     via_device=sorted(target_device.identifiers)[0],
+                    suggested_area=area.name if area is not None else None,
                 )
         self._state: State | None = hass.states.get(target_entity_id)
         default_name = target_entity_id.split(".", 1)[1]

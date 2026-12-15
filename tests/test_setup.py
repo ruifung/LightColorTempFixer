@@ -1,6 +1,7 @@
 """Integration setup tests."""
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
@@ -18,11 +19,13 @@ async def test_setup_creates_independent_proxy_for_each_target(hass):
     """Set up one proxy entity per selected target light."""
     source_entry = MockConfigEntry(domain="mock_light", title="Source", data={})
     source_entry.add_to_hass(hass)
+    source_area = ar.async_get(hass).async_create("Living Room")
     source_device = dr.async_get(hass).async_get_or_create(
         config_entry_id=source_entry.entry_id,
         identifiers={("mock_light", "source_device")},
         name="Source device",
     )
+    dr.async_get(hass).async_update_device(source_device.id, area_id=source_area.id)
     er.async_get(hass).async_get_or_create(
         "light",
         "mock_light",
@@ -82,6 +85,7 @@ async def test_setup_creates_independent_proxy_for_each_target(hass):
     proxy_registry_entry = er.async_get(hass).async_get(warm_proxy.entity_id)
     proxy_device = dr.async_get(hass).async_get(proxy_registry_entry.device_id)
     assert proxy_device.via_device_id == source_device.id
+    assert proxy_device.area_id == source_area.id
 
     hass.states.async_set(
         "light.warm",
