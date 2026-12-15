@@ -71,7 +71,7 @@ async def async_get_config_entry_diagnostics(
                 "effective_max_mireds": effective_max_mired,
                 "current_color_temp_mireds": attrs.get("color_temp")
                 or (round(1_000_000 / current_kelvin) if current_kelvin else None),
-                "learning_observations": calibration.get("observations", 0),
+                "probe_observations": calibration.get("observations", 0),
             }
         )
     return {

@@ -12,7 +12,9 @@ CONF_MAX_KELVIN: Final = "max_kelvin"
 CONF_PROBE_LIGHTS: Final = "probe_lights"
 CONF_LEARNED_BOUNDS: Final = "learned_bounds"
 CONF_HIDDEN_ENTITIES: Final = "hidden_entities"
+CONF_MAIN_ENTITY_NAMES: Final = "main_entity_names"
 CONF_HIDE_ORIGINAL_ENTITIES: Final = "hide_original_entities"
+MAIN_ENTITY_SOURCE_NAME: Final = "Original light"
 
 DEFAULT_MIN_KELVIN: Final = 2700
 DEFAULT_MAX_KELVIN: Final = 6500

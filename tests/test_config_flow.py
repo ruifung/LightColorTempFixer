@@ -115,12 +115,20 @@ async def test_probe_review_allows_manual_endpoint_correction(hass, monkeypatch)
 
     assert result["type"] == "form"
     assert result["step_id"] == "probe_review"
+    assert result["description_placeholders"] == {
+        "name": "light.group",
+        "entity_id": "light.group",
+    }
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {"learned_min_kelvin": 2250, "learned_max_kelvin": 6400},
     )
     assert result["type"] == "form"
     assert result["step_id"] == "probe_review"
+    assert result["description_placeholders"] == {
+        "name": "light.warm",
+        "entity_id": "light.warm",
+    }
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {"learned_min_kelvin": 2300, "learned_max_kelvin": 6300},

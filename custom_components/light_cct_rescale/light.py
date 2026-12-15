@@ -19,11 +19,13 @@ from .const import (
     CONF_GROUP_MEMBERS,
     CONF_HIDE_ORIGINAL_ENTITIES,
     CONF_LEARNED_BOUNDS,
+    CONF_MAIN_ENTITY_NAMES,
     CONF_MAX_KELVIN,
     CONF_MIN_KELVIN,
     DEFAULT_MAX_KELVIN,
     DEFAULT_MIN_KELVIN,
     DOMAIN,
+    MAIN_ENTITY_SOURCE_NAME,
 )
 from .group_utils import (
     entity_identity_key,
@@ -31,12 +33,10 @@ from .group_utils import (
     get_group_members,
     resolve_configured_entities,
     resolve_entity_identity,
+    resolve_stored_entity_name,
     store_entity_reference,
     store_group_members,
 )
-
-_LEARN_THRESHOLD_KELVIN = 50
-_CLAMP_THRESHOLD_MIREDS = 1
 
 
 async def async_setup_entry(
@@ -120,7 +120,6 @@ class RescaledLight(LightEntity):
                 "observations": stored_calibration.get("observations", 0),
             },
         )
-        self._pending_command: tuple[float, str] | None = None
         self._group_member_ids = group_member_ids
         self._async_add_entities = async_add_entities
         self._group_parent = group_parent
@@ -130,6 +129,20 @@ class RescaledLight(LightEntity):
         )
         self._migrate_proxy_registry_entry(target_entity_id)
         entity_registry_entry = er.async_get(hass).async_get(target_entity_id)
+        stored_main_entities = {
+            resolved[0]
+            for record in entry.data.get(CONF_MAIN_ENTITY_NAMES, [])
+            if (resolved := resolve_stored_entity_name(hass, record)) is not None
+        }
+        self._is_main_entity = bool(
+            entity_registry_entry is not None
+            and entity_registry_entry.device_id is not None
+            and (
+                not entity_registry_entry.entity_name
+                or entity_registry_entry.name == MAIN_ENTITY_SOURCE_NAME
+                or target_entity_id in stored_main_entities
+            )
+        )
         if entity_registry_entry is not None and entity_registry_entry.device_id:
             target_device = dr.async_get(hass).async_get(
                 entity_registry_entry.device_id
@@ -137,7 +150,11 @@ class RescaledLight(LightEntity):
             if target_device is not None:
                 # Reuse source device directly, as HA's Switch as X helper does.
                 self.device_entry = target_device
-                self._attr_has_entity_name = entity_registry_entry.has_entity_name
+                self._attr_has_entity_name = (
+                    True
+                    if self._is_main_entity
+                    else entity_registry_entry.has_entity_name
+                )
         self._state: State | None = hass.states.get(target_entity_id)
         self._target_unsub = None
         self._group_unsub = None
@@ -153,7 +170,9 @@ class RescaledLight(LightEntity):
             else None
         )
         self._attr_name = (
-            f"{source_entity_name} (CCT Rescaled)"
+            None
+            if self._is_main_entity
+            else f"{source_entity_name} (CCT Rescaled)"
             if source_entity_name
             else "CCT Rescaled"
             if entity_registry_entry is not None and entity_registry_entry.device_id
@@ -198,6 +217,9 @@ class RescaledLight(LightEntity):
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to target state changes."""
+        proxies = self._entry_data.setdefault("_proxy_entities", [])
+        proxies.append(self)
+        self.async_on_remove(lambda: proxies.remove(self) if self in proxies else None)
         self._subscribe_to_target()
         if self._group_member_ids is not None:
             self._group_unsub = async_track_state_change_event(
@@ -296,7 +318,6 @@ class RescaledLight(LightEntity):
     def _async_target_changed(self, event: Any) -> None:
         """Mirror target state updates."""
         self._state = event.data.get("new_state")
-        self._learn_effective_bound()
         self._sync_from_state()
         self.async_write_ha_state()
 
@@ -366,37 +387,6 @@ class RescaledLight(LightEntity):
             upper = min(upper, learned_max)
         return (lower, upper) if lower < upper else (lower, upper)
 
-    def _learn_effective_bound(self) -> None:
-        """Learn inward device clamping from state feedback at configured edges."""
-        if self._pending_command is None or self._state is None:
-            return
-        requested, edge = self._pending_command
-        self._pending_command = None
-        actual = self._state.attributes.get("color_temp_kelvin")
-        if actual is None:
-            return
-        actual = float(actual)
-        requested_mireds = round(1_000_000 / requested)
-        actual_mireds = round(1_000_000 / actual)
-        if (
-            edge == "min"
-            and requested_mireds - actual_mireds >= _CLAMP_THRESHOLD_MIREDS
-        ):
-            previous = self._calibration["min_kelvin"]
-            _lower, upper = self._target_bounds()
-            if actual < upper:
-                self._calibration["min_kelvin"] = max(previous or 0, actual)
-                self._calibration["observations"] += 1
-        elif (
-            edge == "max"
-            and actual_mireds - requested_mireds >= _CLAMP_THRESHOLD_MIREDS
-        ):
-            previous = self._calibration["max_kelvin"]
-            lower, _upper = self._target_bounds()
-            if actual > lower:
-                self._calibration["max_kelvin"] = min(previous or float("inf"), actual)
-                self._calibration["observations"] += 1
-
     def _rescale_from_target(self, value: int | float | None) -> int | None:
         """Convert target Kelvin into configured Kelvin range."""
         if value is None:
@@ -415,37 +405,17 @@ class RescaledLight(LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Forward light.turn_on, translating Kelvin when supplied."""
-        state_before_command = self._state
         if light.ATTR_COLOR_TEMP_KELVIN in kwargs:
             requested_proxy_kelvin = float(kwargs[light.ATTR_COLOR_TEMP_KELVIN])
-            edge = None
-            if requested_proxy_kelvin <= self._min_kelvin + _LEARN_THRESHOLD_KELVIN:
-                edge = "min"
-            elif requested_proxy_kelvin >= self._max_kelvin - _LEARN_THRESHOLD_KELVIN:
-                edge = "max"
             kwargs[light.ATTR_COLOR_TEMP_KELVIN] = self._rescale_to_target(
                 requested_proxy_kelvin
             )
-            if edge is not None:
-                self._pending_command = (
-                    float(kwargs[light.ATTR_COLOR_TEMP_KELVIN]),
-                    edge,
-                )
-        try:
-            await self._hass.services.async_call(
-                Platform.LIGHT,
-                light.SERVICE_TURN_ON,
-                {**kwargs, ATTR_ENTITY_ID: self._target_entity_id},
-                blocking=True,
-            )
-        except Exception:
-            self._pending_command = None
-            raise
-        if self._pending_command is not None:
-            if self._state is not state_before_command:
-                self._learn_effective_bound()
-            else:
-                self._pending_command = None
+        await self._hass.services.async_call(
+            Platform.LIGHT,
+            light.SERVICE_TURN_ON,
+            {**kwargs, ATTR_ENTITY_ID: self._target_entity_id},
+            blocking=True,
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Forward light.turn_off with feature arguments intact."""

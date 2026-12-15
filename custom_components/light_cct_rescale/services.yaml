@@ -1,0 +1,11 @@
+probe:
+  name: Probe device limits
+  description: Probe selected light or group and each color-temperature-capable group member, then save measured limits.
+  fields:
+    config_entry_id:
+      name: Helper
+      description: Light CCT Rescale helper configuration to probe.
+      required: true
+      selector:
+        config_entry:
+          integration: light_cct_rescale

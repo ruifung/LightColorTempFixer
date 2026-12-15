@@ -1,5 +1,6 @@
 """Integration setup tests."""
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_GROUP_ENTITIES
 from homeassistant.helpers import area_registry as ar
@@ -10,9 +11,11 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.light_cct_rescale.const import (
     CONF_ENTITIES,
     CONF_HIDE_ORIGINAL_ENTITIES,
+    CONF_MAIN_ENTITY_NAMES,
     CONF_MAX_KELVIN,
     CONF_MIN_KELVIN,
     DOMAIN,
+    MAIN_ENTITY_SOURCE_NAME,
 )
 from custom_components.light_cct_rescale.group_utils import (
     get_group_members,
@@ -88,8 +91,9 @@ async def test_setup_creates_independent_proxy_for_each_target(hass):
         for state in proxy_states
         if state.attributes["target_entity_id"] == "light.warm"
     )
-    assert warm_proxy.attributes["friendly_name"].count("CCT Rescaled") == 1
+    assert warm_proxy.attributes["friendly_name"] == "Source device"
     proxy_registry_entry = er.async_get(hass).async_get(warm_proxy.entity_id)
+    assert proxy_registry_entry.entity_name == ""
     assert proxy_registry_entry.device_id == source_device.id
     assert dr.async_get(hass).async_get(source_device.id).area_id == source_area.id
 
@@ -397,3 +401,68 @@ async def test_stored_group_member_resolves_after_entity_id_change(hass):
 
     assert stored == [{"platform": "zha", "unique_id": "member-unique-id"}]
     assert resolve_group_members(hass, stored) == {"light.new_member"}
+
+
+@pytest.mark.parametrize("rename_before_unload", [False, True])
+async def test_main_source_name_handoff_and_safe_restore(hass, rename_before_unload):
+    """Proxy takes device main role; restore source name only if marker remains."""
+    source_entry = MockConfigEntry(domain="mock_light", title="Source", data={})
+    source_entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source_entry.entry_id,
+        identifiers={("mock_light", "main_source")},
+        name="Desk Lamp",
+    )
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "light",
+        "mock_light",
+        "main_source",
+        config_entry=source_entry,
+        device_id=device.id,
+        has_entity_name=True,
+        original_name=None,
+        suggested_object_id="main_source",
+    )
+    hass.states.async_set(
+        "light.main_source",
+        "off",
+        {
+            "supported_color_modes": ["color_temp"],
+            "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6500,
+        },
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="CCT Rescale",
+        data={
+            CONF_ENTITIES: ["light.main_source"],
+            CONF_MIN_KELVIN: 2700,
+            CONF_MAX_KELVIN: 6500,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    source_registry_entry = registry.async_get("light.main_source")
+    assert source_registry_entry.name == MAIN_ENTITY_SOURCE_NAME
+    assert entry.data[CONF_MAIN_ENTITY_NAMES][0]["original_name"] is None
+    proxy_state = next(
+        state
+        for state in hass.states.async_all("light")
+        if state.attributes.get("target_entity_id") == "light.main_source"
+    )
+    assert registry.async_get(proxy_state.entity_id).entity_name == ""
+
+    if rename_before_unload:
+        registry.async_update_entity("light.main_source", name="User source name")
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    source_registry_entry = registry.async_get("light.main_source")
+    assert source_registry_entry.name == (
+        "User source name" if rename_before_unload else None
+    )
+    assert source_registry_entry.hidden_by is None

@@ -23,7 +23,9 @@ After installation, use the button or go to **Settings â†’ Devices & services â†
 
 Optional **Probe lights now** tests each selected light's advertised warm and cool limits to detect device-side clamping. It is off by default. For groups, it probes the group first, then each color-temperature-capable member individually, one at a time. The probe waits up to 45 seconds for device feedback and uses the last reading after 8 seconds without another change, avoiding transient Zigbee readings. After probing, review and optionally correct each measured entity's endpoints before saving. Probing changes each light briefly; the integration snapshots all selected lights into a temporary scene, restores that scene afterward, then deletes it.
 
-**Hide original lights** is enabled by default. It hides selected source entities from Home Assistant's entity list while proxies are configured; source entities remain usable by services and automations. Visibility returns when no helper uses the source, or when this option is disabled.
+To reprobe later, call the **Light CCT Rescale: Probe device limits** action and select the helper. Fresh results replace prior probed bounds and update active proxies immediately. Pause automations such as Adaptive Lighting during a probe so they do not interfere with measurements.
+
+**Hide original lights** is enabled by default. It hides selected source entities from Home Assistant's entity list while proxies are configured; source entities remain usable by services and automations. If a source is its device's main entity, the proxy takes that role and the source is temporarily named **Original light**. The previous name is restored on removal unless user changed it while helper was active. Visibility returns when no helper uses the source, or when this option is disabled.
 
 ### Light groups
 

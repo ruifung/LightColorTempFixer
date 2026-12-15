@@ -91,6 +91,13 @@ def _probe_review_schema(learned: dict[str, Any], entity_id: str) -> vol.Schema:
     return vol.Schema(fields)
 
 
+def _probe_review_placeholders(hass: Any, entity_id: str) -> dict[str, str]:
+    """Name current target clearly on each repeated review form."""
+    state = hass.states.get(entity_id)
+    name = state.attributes.get("friendly_name", entity_id) if state else entity_id
+    return {"name": name, "entity_id": entity_id}
+
+
 def _apply_probe_review(
     learned: dict[str, Any], entity_id: str, user_input: dict[str, Any]
 ) -> bool:
@@ -222,9 +229,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         data_schema=_probe_review_schema(
                             learned_bounds, self._pending_review_entities[0]
                         ),
-                        description_placeholders={
-                            "entity": self._pending_review_entities[0]
-                        },
+                        description_placeholders=_probe_review_placeholders(
+                            self.hass, self._pending_review_entities[0]
+                        ),
                     )
                 return self.async_create_entry(
                     title=f"CCT Rescale: {entity_ids[0]}",
@@ -259,7 +266,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     step_id="probe_review",
                     data_schema=_probe_review_schema(learned_bounds, review_entity),
                     errors={"base": "invalid_probe_bounds"},
-                    description_placeholders={"entity": review_entity},
+                    description_placeholders=_probe_review_placeholders(
+                        self.hass, review_entity
+                    ),
                 )
             self._pending_review_entities.pop(0)
             if self._pending_review_entities:
@@ -267,7 +276,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_show_form(
                     step_id="probe_review",
                     data_schema=_probe_review_schema(learned_bounds, next_entity),
-                    description_placeholders={"entity": next_entity},
+                    description_placeholders=_probe_review_placeholders(
+                        self.hass, next_entity
+                    ),
                 )
             entry_input = self._pending_probe_input
             return self.async_create_entry(
@@ -288,7 +299,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="probe_review",
             data_schema=_probe_review_schema(learned_bounds, review_entity),
-            description_placeholders={"entity": review_entity},
+            description_placeholders=_probe_review_placeholders(
+                self.hass, review_entity
+            ),
         )
 
     @staticmethod
@@ -380,7 +393,9 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                     return self.async_show_form(
                         step_id="probe_review",
                         data_schema=_probe_review_schema(previous_bounds, first_entity),
-                        description_placeholders={"entity": first_entity},
+                        description_placeholders=_probe_review_placeholders(
+                            self.hass, first_entity
+                        ),
                     )
                 return self.async_create_entry(
                     data={
@@ -424,7 +439,9 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                     step_id="probe_review",
                     data_schema=_probe_review_schema(learned_bounds, review_entity),
                     errors={"base": "invalid_probe_bounds"},
-                    description_placeholders={"entity": review_entity},
+                    description_placeholders=_probe_review_placeholders(
+                        self.hass, review_entity
+                    ),
                 )
             self._pending_review_entities.pop(0)
             if self._pending_review_entities:
@@ -432,7 +449,9 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                 return self.async_show_form(
                     step_id="probe_review",
                     data_schema=_probe_review_schema(learned_bounds, next_entity),
-                    description_placeholders={"entity": next_entity},
+                    description_placeholders=_probe_review_placeholders(
+                        self.hass, next_entity
+                    ),
                 )
             entry_input = self._pending_probe_input
             return self.async_create_entry(
@@ -452,5 +471,7 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
         return self.async_show_form(
             step_id="probe_review",
             data_schema=_probe_review_schema(learned_bounds, review_entity),
-            description_placeholders={"entity": review_entity},
+            description_placeholders=_probe_review_placeholders(
+                self.hass, review_entity
+            ),
         )

@@ -63,6 +63,18 @@ def resolve_entity_reference(hass: HomeAssistant, reference: Any) -> str | None:
     return None
 
 
+def resolve_stored_entity_name(
+    hass: HomeAssistant, record: Any
+) -> tuple[str, str | None] | None:
+    """Resolve stored entity-name record to current entity ID and prior name."""
+    if not isinstance(record, dict) or "entity" not in record:
+        return None
+    entity_id = resolve_entity_reference(hass, record["entity"])
+    if entity_id is None:
+        return None
+    return entity_id, record.get("original_name")
+
+
 def resolve_entity_references(hass: HomeAssistant, references: list[Any]) -> list[str]:
     """Resolve serialized entity references to current entity IDs."""
     return [

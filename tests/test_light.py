@@ -1,10 +1,12 @@
 """Tests for the rescaled light proxy."""
 
+from types import SimpleNamespace
+
 from homeassistant.components.light import ColorMode
 from homeassistant.const import ATTR_ENTITY_ID
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.light_cct_rescale.const import DOMAIN
+from custom_components.light_cct_rescale.const import CONF_LEARNED_BOUNDS, DOMAIN
 from custom_components.light_cct_rescale.light import RescaledLight
 
 
@@ -32,9 +34,9 @@ def _target_state(hass, *, min_kelvin=2000, max_kelvin=6500, color_temp=4250):
     )
 
 
-def _entry() -> MockConfigEntry:
+def _entry(data=None) -> MockConfigEntry:
     """Create config entry for a single target."""
-    return MockConfigEntry(domain=DOMAIN, title="CCT Rescale", data={})
+    return MockConfigEntry(domain=DOMAIN, title="CCT Rescale", data=data or {})
 
 
 async def test_exposes_mapped_state_and_live_bounds(hass):
@@ -127,40 +129,39 @@ async def test_turn_off_forwards_transition_and_flash(hass, monkeypatch):
     assert kwargs["blocking"] is True
 
 
-async def test_learns_inward_clamp_from_target_state(hass):
-    """A target readback at requested lower edge narrows effective bounds."""
-    _target_state(hass, min_kelvin=2000, max_kelvin=6500, color_temp=2200)
-    proxy = RescaledLight(hass, _entry(), "light.target", 2700, 6500)
-    proxy._pending_command = (2000, "min")
+async def test_state_feedback_does_not_change_probed_bounds(hass, monkeypatch):
+    """Automations changing source Kelvin must not alter probed calibration."""
+    _target_state(hass, min_kelvin=2000, max_kelvin=6500, color_temp=3000)
+    entry = _entry(
+        {
+            CONF_LEARNED_BOUNDS: {
+                "light.target": {
+                    "min_kelvin": 2020,
+                    "max_kelvin": 6450,
+                    "observations": 2,
+                }
+            }
+        }
+    )
+    proxy = RescaledLight(hass, entry, "light.target", 2700, 6500)
+    monkeypatch.setattr(proxy, "async_write_ha_state", lambda: None)
+    hass.states.async_set(
+        "light.target",
+        "on",
+        {
+            "supported_color_modes": ["color_temp"],
+            "color_temp_kelvin": 3000,
+            "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6500,
+        },
+    )
 
-    proxy._learn_effective_bound()
+    proxy._async_target_changed(
+        SimpleNamespace(data={"new_state": hass.states.get("light.target")})
+    )
 
-    assert proxy._target_bounds() == (2200, 6500)
-    assert proxy._calibration["observations"] == 1
-
-
-async def test_learns_small_mired_clamp_from_kelvin_feedback(hass):
-    """Learn a realistic 500-to-495 mired warm-end clamp (~20 K)."""
-    _target_state(hass, min_kelvin=2000, max_kelvin=6500, color_temp=2020)
-    proxy = RescaledLight(hass, _entry(), "light.target", 2700, 6500)
-    proxy._pending_command = (2000, "min")
-
-    proxy._learn_effective_bound()
-
-    assert proxy._target_bounds() == (2020, 6500)
-    assert proxy._calibration["observations"] == 1
-
-
-async def test_learns_one_mired_clamp_from_kelvin_feedback(hass):
-    """Treat a rounded one-mired state difference as a real clamp."""
-    _target_state(hass, min_kelvin=2000, max_kelvin=6500, color_temp=2004)
-    proxy = RescaledLight(hass, _entry(), "light.target", 2700, 6500)
-    proxy._pending_command = (2000, "min")
-
-    proxy._learn_effective_bound()
-
-    assert proxy._target_bounds() == (2004, 6500)
-    assert proxy._calibration["observations"] == 1
+    assert proxy._target_bounds() == (2020, 6450)
+    assert proxy._calibration["observations"] == 2
 
 
 async def test_diagnostics_exposes_bounds_without_entity_ids(hass):
@@ -202,6 +203,6 @@ async def test_diagnostics_exposes_bounds_without_entity_ids(hass):
             "effective_min_mireds": 154,
             "effective_max_mireds": 455,
             "current_color_temp_mireds": 235,
-            "learning_observations": 1,
+            "probe_observations": 1,
         }
     ]

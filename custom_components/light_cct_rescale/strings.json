@@ -21,7 +21,7 @@
       },
       "probe_review": {
         "title": "Review probed device limits",
-        "description": "Review limits for {entity}. For groups, the group and each color-temperature member are probed one at a time. Correct inaccurate endpoints; leave blank if no clamp was detected.",
+        "description": "Currently reviewing {name} ({entity_id}). For groups, the group and each color-temperature member are probed one at a time. Correct inaccurate endpoints; leave blank if no clamp was detected.",
         "data": {
           "learned_min_kelvin": "Effective warmest device Kelvin",
           "learned_max_kelvin": "Effective coolest device Kelvin"
@@ -62,7 +62,7 @@
       },
       "probe_review": {
         "title": "Review probed device limits",
-        "description": "Review limits for {entity}. For groups, the group and each color-temperature member are probed one at a time. Correct inaccurate endpoints; leave blank if no clamp was detected.",
+        "description": "Currently reviewing {name} ({entity_id}). For groups, the group and each color-temperature member are probed one at a time. Correct inaccurate endpoints; leave blank if no clamp was detected.",
         "data": {
           "learned_min_kelvin": "Effective warmest device Kelvin",
           "learned_max_kelvin": "Effective coolest device Kelvin"
