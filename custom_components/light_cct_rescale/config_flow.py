@@ -110,7 +110,7 @@ def _set_probe_review_title(flow: Any, hass: Any, entity_id: str) -> None:
 
 
 def _apply_probe_review(
-    learned: dict[str, Any], entity_id: str, user_input: dict[str, Any]
+    hass: Any, learned: dict[str, Any], entity_id: str, user_input: dict[str, Any]
 ) -> bool:
     """Apply manually reviewed source endpoints; return false for invalid range."""
     bounds = learned.setdefault(
@@ -126,7 +126,23 @@ def _apply_probe_review(
             bounds[bound_key] = user_input[input_key]
     minimum = bounds.get("min_kelvin")
     maximum = bounds.get("max_kelvin")
-    return minimum is None or maximum is None or minimum < maximum
+    if minimum is not None and maximum is not None and minimum >= maximum:
+        return False
+    state = hass.states.get(entity_id)
+    attrs = state.attributes if state is not None else {}
+    advertised_min = attrs.get("min_color_temp_kelvin")
+    advertised_max = attrs.get("max_color_temp_kelvin")
+    if advertised_min is not None and minimum is not None:
+        if advertised_max is not None and minimum >= advertised_max:
+            return False
+        if minimum < advertised_min:
+            return False
+    if advertised_max is not None and maximum is not None:
+        if advertised_min is not None and maximum <= advertised_min:
+            return False
+        if maximum > advertised_max:
+            return False
+    return True
 
 
 def _selected_light_entities(hass: Any, entity_ids: list[str]) -> bool:
@@ -277,7 +293,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         review_entity = self._pending_review_entities[0]
         _set_probe_review_title(self, self.hass, review_entity)
         if user_input is not None:
-            if not _apply_probe_review(learned_bounds, review_entity, user_input):
+            if not _apply_probe_review(
+                self.hass, learned_bounds, review_entity, user_input
+            ):
                 return self.async_show_form(
                     step_id="probe_review",
                     data_schema=_probe_review_schema(learned_bounds, review_entity),
@@ -452,7 +470,9 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
         review_entity = self._pending_review_entities[0]
         _set_probe_review_title(self, self.hass, review_entity)
         if user_input is not None:
-            if not _apply_probe_review(learned_bounds, review_entity, user_input):
+            if not _apply_probe_review(
+                self.hass, learned_bounds, review_entity, user_input
+            ):
                 return self.async_show_form(
                     step_id="probe_review",
                     data_schema=_probe_review_schema(learned_bounds, review_entity),
