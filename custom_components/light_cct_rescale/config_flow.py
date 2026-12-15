@@ -80,10 +80,8 @@ def _probe_review_schema(learned: dict[str, Any], entity_id: str) -> vol.Schema:
         )
     )
     fields = {}
-    for key, bound in (
-        ("learned_min_kelvin", "min_kelvin"),
-        ("learned_max_kelvin", "max_kelvin"),
-    ):
+    min_key, max_key = _probe_review_field_keys(entity_id)
+    for key, bound in ((min_key, "min_kelvin"), (max_key, "max_kelvin")):
         value = bounds.get(bound)
         fields[
             vol.Optional(key, default=value) if value is not None else vol.Optional(key)
@@ -91,11 +89,24 @@ def _probe_review_schema(learned: dict[str, Any], entity_id: str) -> vol.Schema:
     return vol.Schema(fields)
 
 
+def _probe_review_field_keys(entity_id: str) -> tuple[str, str]:
+    """Include target identity in labels so repeated review forms stay clear."""
+    return (
+        f"Effective warmest Kelvin ({entity_id})",
+        f"Effective coolest Kelvin ({entity_id})",
+    )
+
+
 def _probe_review_placeholders(hass: Any, entity_id: str) -> dict[str, str]:
     """Name current target clearly on each repeated review form."""
     state = hass.states.get(entity_id)
     name = state.attributes.get("friendly_name", entity_id) if state else entity_id
     return {"name": name, "entity_id": entity_id}
+
+
+def _set_probe_review_title(flow: Any, hass: Any, entity_id: str) -> None:
+    """Put target identity in flow title; frontend may hide descriptions."""
+    flow.context["title_placeholders"] = _probe_review_placeholders(hass, entity_id)
 
 
 def _apply_probe_review(
@@ -106,9 +117,10 @@ def _apply_probe_review(
         entity_id,
         {"min_kelvin": None, "max_kelvin": None, "observations": 0},
     )
+    min_key, max_key = _probe_review_field_keys(entity_id)
     for input_key, bound_key in (
-        ("learned_min_kelvin", "min_kelvin"),
-        ("learned_max_kelvin", "max_kelvin"),
+        (min_key, "min_kelvin"),
+        (max_key, "max_kelvin"),
     ):
         if input_key in user_input:
             bounds[bound_key] = user_input[input_key]
@@ -224,6 +236,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                 CONF_LEARNED_BOUNDS: learned_bounds,
                             },
                         )
+                    _set_probe_review_title(
+                        self, self.hass, self._pending_review_entities[0]
+                    )
                     return self.async_show_form(
                         step_id="probe_review",
                         data_schema=_probe_review_schema(
@@ -260,6 +275,7 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entity_ids = self._pending_probe_entities
         learned_bounds = self._pending_probe_bounds
         review_entity = self._pending_review_entities[0]
+        _set_probe_review_title(self, self.hass, review_entity)
         if user_input is not None:
             if not _apply_probe_review(learned_bounds, review_entity, user_input):
                 return self.async_show_form(
@@ -390,6 +406,7 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                             }
                         )
                     first_entity = self._pending_review_entities[0]
+                    _set_probe_review_title(self, self.hass, first_entity)
                     return self.async_show_form(
                         step_id="probe_review",
                         data_schema=_probe_review_schema(previous_bounds, first_entity),
@@ -433,6 +450,7 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
         selected_entities = self._pending_probe_entities
         learned_bounds = self._pending_probe_bounds
         review_entity = self._pending_review_entities[0]
+        _set_probe_review_title(self, self.hass, review_entity)
         if user_input is not None:
             if not _apply_probe_review(learned_bounds, review_entity, user_input):
                 return self.async_show_form(

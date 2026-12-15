@@ -143,6 +143,28 @@ class RescaledLight(LightEntity):
                 or target_entity_id in stored_main_entities
             )
         )
+        if self._is_main_entity:
+            proxy_object_id = f"{target_entity_id.split('.', 1)[1]}_rescaled_cct"
+            self.internal_integration_suggested_object_id = proxy_object_id
+            proxy_entity_id = er.async_get(hass).async_get_entity_id(
+                "light", DOMAIN, self._attr_unique_id
+            )
+            proxy_registry_entry = (
+                er.async_get(hass).async_get(proxy_entity_id)
+                if proxy_entity_id is not None
+                else None
+            )
+            if (
+                proxy_registry_entry is not None
+                and proxy_registry_entry.entity_id
+                == f"light.{proxy_registry_entry.object_id_base}"
+                and proxy_registry_entry.entity_id != f"light.{proxy_object_id}"
+                and er.async_get(hass).async_get(f"light.{proxy_object_id}") is None
+            ):
+                er.async_get(hass).async_update_entity(
+                    proxy_registry_entry.entity_id,
+                    new_entity_id=f"light.{proxy_object_id}",
+                )
         if entity_registry_entry is not None and entity_registry_entry.device_id:
             target_device = dr.async_get(hass).async_get(
                 entity_registry_entry.device_id

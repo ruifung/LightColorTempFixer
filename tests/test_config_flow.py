@@ -119,9 +119,16 @@ async def test_probe_review_allows_manual_endpoint_correction(hass, monkeypatch)
         "name": "light.group",
         "entity_id": "light.group",
     }
+    assert all("light.group" in str(key) for key in result["data_schema"].schema)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"learned_min_kelvin": 2250, "learned_max_kelvin": 6400},
+        dict(
+            zip(
+                config_flow._probe_review_field_keys("light.group"),
+                (2250, 6400),
+                strict=True,
+            )
+        ),
     )
     assert result["type"] == "form"
     assert result["step_id"] == "probe_review"
@@ -131,7 +138,13 @@ async def test_probe_review_allows_manual_endpoint_correction(hass, monkeypatch)
     }
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"learned_min_kelvin": 2300, "learned_max_kelvin": 6300},
+        dict(
+            zip(
+                config_flow._probe_review_field_keys("light.warm"),
+                (2300, 6300),
+                strict=True,
+            )
+        ),
     )
 
     assert result["type"] == "create_entry"

@@ -455,6 +455,7 @@ async def test_main_source_name_handoff_and_safe_restore(hass, rename_before_unl
         for state in hass.states.async_all("light")
         if state.attributes.get("target_entity_id") == "light.main_source"
     )
+    assert proxy_state.entity_id == "light.main_source_rescaled_cct"
     assert registry.async_get(proxy_state.entity_id).entity_name == ""
 
     if rename_before_unload:

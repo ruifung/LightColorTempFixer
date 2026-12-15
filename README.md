@@ -2,6 +2,13 @@
 
 Home Assistant custom helper integration. It creates one independent proxy light per selected target, exposes a configurable Kelvin range, rescales color-temperature commands against each target's live Kelvin bounds, and forwards other light controls and state. Selecting a light group creates a managed proxy for the group and its supported members.
 
+## Problems this solves
+
+- **Zigbee lights report inaccurate color-temperature ranges.** Many lights report Kelvin limits that do not match their useful or reachable range, making Home Assistant's color-temperature control misleading. The proxy exposes a user-selected warm-to-cool Kelvin range and maps requests across the source light's effective range.
+- **The device clamps below the range Zigbee2MQTT advertises.** For example, Z2M may advertise 150–500 mired while the light only accepts 155–495 mired. Probe the group and each color-temperature-capable member to discover endpoint clamps; measured bounds are saved and used when mapping proxy commands. You can review and correct probe results manually. Pause automations that also adjust color temperature while probing.
+
+**Model assumption:** Rescaling treats the supported range as a linear blend between the warm and cool LED endpoints. Lights with nonlinear channel mixing may not produce physically accurate intermediate color temperatures; this integration does not measure or correct that behavior.
+
 ## Install in Home Assistant
 
 ### Marketplace installation
