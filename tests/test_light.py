@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from homeassistant.components.light import ColorMode
 from homeassistant.const import ATTR_ENTITY_ID
 from pytest_homeassistant.common import MockConfigEntry

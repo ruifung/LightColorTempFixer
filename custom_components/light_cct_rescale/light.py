@@ -419,9 +419,7 @@ class RescaledLight(LightEntity):
         proxy_mired_min = 1_000_000.0 / self._max_kelvin
         proxy_mired_max = 1_000_000.0 / self._min_kelvin
         value_mired = 1_000_000.0 / float(value)
-        ratio = (value_mired - target_mired_min) / (
-            target_mired_max - target_mired_min
-        )
+        ratio = (value_mired - target_mired_min) / (target_mired_max - target_mired_min)
         proxy_mired = proxy_mired_min + ratio * (proxy_mired_max - proxy_mired_min)
         return round(1_000_000.0 / proxy_mired)
 
@@ -433,9 +431,7 @@ class RescaledLight(LightEntity):
         proxy_mired_min = 1_000_000.0 / self._max_kelvin
         proxy_mired_max = 1_000_000.0 / self._min_kelvin
         value_mired = 1_000_000.0 / float(value)
-        ratio = (value_mired - proxy_mired_min) / (
-            proxy_mired_max - proxy_mired_min
-        )
+        ratio = (value_mired - proxy_mired_min) / (proxy_mired_max - proxy_mired_min)
         target_mired = target_mired_min + ratio * (target_mired_max - target_mired_min)
         return 1_000_000.0 / target_mired
 
