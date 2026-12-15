@@ -9,5 +9,5 @@
   "issue_tracker": "https://github.com/ruifung/LightColorTempFixer/issues",
   "integration_type": "helper",
   "iot_class": "calculated",
-  "version": "0.0.13"
+  "version": "0.0.14"
 }
