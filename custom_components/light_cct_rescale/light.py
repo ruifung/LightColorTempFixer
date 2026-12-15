@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.components import light
@@ -124,6 +125,8 @@ class RescaledLight(LightEntity):
         self._async_add_entities = async_add_entities
         self._group_parent = group_parent
         self._member_proxies: dict[str, RescaledLight] = {}
+        self._group_sync_pending = False
+        self._group_sync_task: asyncio.Task | None = None
         self._attr_unique_id = (
             f"{entry.entry_id}_{entity_identity_key(self._target_identity)}"
         )
@@ -243,6 +246,9 @@ class RescaledLight(LightEntity):
         proxies.append(self)
         self.async_on_remove(lambda: proxies.remove(self) if self in proxies else None)
         self._subscribe_to_target()
+        self.async_on_remove(
+            lambda: self._target_unsub() if self._target_unsub is not None else None
+        )
         if self._group_member_ids is not None:
             self._group_unsub = async_track_state_change_event(
                 self._hass, [self._target_entity_id], self._async_group_state_changed
@@ -259,7 +265,6 @@ class RescaledLight(LightEntity):
         self._target_unsub = async_track_state_change_event(
             self._hass, [self._target_entity_id], self._async_target_changed
         )
-        self.async_on_remove(self._target_unsub)
 
     def _refresh_target_reference(self) -> None:
         """Rebind state tracking after source entity ID changes."""
@@ -282,7 +287,25 @@ class RescaledLight(LightEntity):
         if members is None:
             return
         self._group_member_ids = members
-        self._hass.async_create_task(self._async_sync_group_members(members))
+        self._group_sync_pending = True
+        if self._group_sync_task is None or self._group_sync_task.done():
+            self._group_sync_task = self._hass.async_create_task(
+                self._async_sync_latest_group_members()
+            )
+
+    async def _async_sync_latest_group_members(self) -> None:
+        """Apply reconciliation serially against the latest group state."""
+        try:
+            while self._group_sync_pending:
+                self._group_sync_pending = False
+                state = self._hass.states.get(self._target_entity_id)
+                members = get_group_members(self._hass, self._target_entity_id, state)
+                if members is None:
+                    continue
+                self._group_member_ids = members
+                await self._async_sync_group_members(members)
+        finally:
+            self._group_sync_task = None
 
     async def _async_sync_group_members(self, members: list[str]) -> None:
         """Add supported member proxies and remove proxies for departed members."""
