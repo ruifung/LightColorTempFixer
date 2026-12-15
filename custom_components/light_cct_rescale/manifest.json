@@ -1,10 +1,13 @@
 {
   "domain": "light_cct_rescale",
   "name": "Light CCT Rescale",
-  "codeowners": [],
+  "codeowners": [
+    "@ruifung"
+  ],
   "config_flow": true,
-  "documentation": "https://github.com/",
+  "documentation": "https://github.com/ruifung/LightColorTempFixer/blob/main/README.md",
+  "issue_tracker": "https://github.com/ruifung/LightColorTempFixer/issues",
   "integration_type": "helper",
   "iot_class": "calculated",
-  "version": "0.1.0"
+  "version": "0.0.1"
 }
