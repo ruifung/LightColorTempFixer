@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Check out tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Install mise tools
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
@@ -43,4 +45,30 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" --verify-tag --generate-notes
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          mapfile -t tags < <(git tag --sort=-version:refname --merged "$RELEASE_TAG")
+          previous_tag=""
+          for tag in "${tags[@]}"; do
+            if [[ "$tag" != "$RELEASE_TAG" ]]; then
+              previous_tag="$tag"
+              break
+            fi
+          done
+
+          if [[ -n "$previous_tag" ]]; then
+            range="$previous_tag..$RELEASE_TAG"
+            compare_url="https://github.com/${GITHUB_REPOSITORY}/compare/${previous_tag}...${RELEASE_TAG}"
+          else
+            range="$RELEASE_TAG"
+            compare_url=""
+          fi
+
+          notes="$(git log "$range" --no-merges --pretty=format:'- %s (`%h`)')"
+          if [[ -n "$compare_url" ]]; then
+            notes+=$'\n\n**Full Changelog**: '
+            notes+="$compare_url"
+          fi
+
+          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --notes "$notes"

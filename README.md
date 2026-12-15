@@ -55,7 +55,7 @@ HACS uses published GitHub releases to offer versions and updates. To publish on
 2. Commit and push that change.
 3. Create and push the matching tag, with a leading `v` (for example, `v0.2.0`).
 
-The release workflow runs tests and lint, checks tag/manifest version agreement, then publishes a GitHub release with generated notes. A failed check blocks publishing.
+The release workflow runs tests and lint, checks tag/manifest version agreement, then publishes a GitHub release with commit subjects since previous tag and a full-changelog link. A failed check blocks publishing.
 
 ## Implementation references
 
