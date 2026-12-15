@@ -1,0 +1,52 @@
+# Light CCT Rescale
+
+Home Assistant custom helper integration. It creates one independent proxy light per selected target, exposes a configurable Kelvin range, rescales color-temperature commands against each target's live Kelvin bounds, and forwards other light controls and state.
+
+## Install in Home Assistant
+
+1. Copy `custom_components/light_cct_rescale` into Home Assistant's `config/custom_components/` directory.
+2. Restart Home Assistant.
+3. Add **Light CCT Rescale** under **Settings → Devices & services → Add integration** (or **Helpers → Create helper**).
+4. Select target lights and set the warmest and coolest Kelvin values. Update these through the integration's **Configure** action.
+
+The entity selector filters to the `light` domain. Home Assistant does not offer a color-mode capability filter in this selector, so the flow validates that every chosen light currently advertises `color_temp`.
+
+For each target, proxy `min_kelvin` maps to its `min_color_temp_kelvin`, and proxy `max_kelvin` maps to its `max_color_temp_kelvin`. Bounds update with target state changes. Other supported light modes, state attributes, effects, transitions, and flashes pass through.
+
+## Development and testing
+
+Requirements: [mise](https://mise.jdx.dev/), [Podman](https://podman.io/), and a running Podman machine on Windows/macOS.
+
+```powershell
+mise install
+mise run install
+mise run test
+mise run lint
+mise run check
+```
+
+- `mise.toml` pins Python 3.14.8 and uv 0.12.23.
+- `uv.lock` pins the Home Assistant 2026.12.2 test environment (`pytest-homeassistant` 2026.12.2) and Ruff 0.14.10.
+- `mise run test` runs tests in Podman with Python 3.14.2. Home Assistant's pytest plugin imports Unix-only `fcntl`, so its tests cannot run on native Windows Python. The container uses a temporary, filtered SSH `known_hosts` copy to avoid errors from unrelated malformed entries in the user's SSH file; it does not alter that source file.
+- `mise run lint` runs Ruff lint and format checks on the host.
+- `mise run check` runs both lint and tests.
+
+The test suite covers config-flow capability validation, per-target proxy setup, state mirroring, Kelvin conversion, and service argument forwarding.
+
+## Publishing a release
+
+HACS uses published GitHub releases to offer versions and updates. To publish one:
+
+1. Set `version` in `custom_components/light_cct_rescale/manifest.json` to the release version, without a leading `v` (for example, `0.2.0`).
+2. Commit and push that change.
+3. Create and push the matching tag, with a leading `v` (for example, `v0.2.0`).
+
+The release workflow runs tests and lint, checks tag/manifest version agreement, then publishes a GitHub release with generated notes. A failed check blocks publishing.
+
+## Implementation references
+
+- [Light entity](https://developers.home-assistant.io/docs/core/entity/light/): color modes, Kelvin bounds, supported features, and turn-on/off arguments.
+- [Config flow](https://developers.home-assistant.io/docs/config_entries_config_flow_handler/): UI setup and validation.
+- [Options flow](https://developers.home-assistant.io/docs/config_entries_options_flow_handler/): per-entry configuration changes.
+- [Integration manifest](https://developers.home-assistant.io/docs/creating_integration_manifest/): helper integration type and manifest fields.
+- [Custom integration translations](https://developers.home-assistant.io/docs/internationalization/custom_integration/): shipped `translations/en.json`.

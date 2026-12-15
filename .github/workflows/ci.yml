@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install mise tools
+        uses: jdx/mise-action@v2
+
+      - name: Install locked dependencies
+        run: mise run install
+
+      - name: Run tests
+        run: uv run pytest -q
+
+      - name: Lint and check formatting
+        run: mise run lint

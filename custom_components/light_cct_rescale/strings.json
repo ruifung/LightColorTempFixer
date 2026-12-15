@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Create rescaled lights",
+        "description": "Select color-temperature lights and the Kelvin range to expose.",
+        "data": {
+          "entities": "Target lights",
+          "min_kelvin": "Warmest Kelvin",
+          "max_kelvin": "Coolest Kelvin"
+        },
+        "data_description": {
+          "entities": "Choose one or more lights that support color temperature.",
+          "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
+          "max_kelvin": "Kelvin value exposed at the cool end of the proxy range."
+        }
+      }
+    },
+    "error": {
+      "no_entities": "Select at least one light.",
+      "unsupported_entity": "Every selected light must currently support color temperature.",
+      "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin."
+    },
+    "abort": {
+      "already_configured": "This exact set of lights is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Rescaled light settings",
+        "description": "Choose target lights and the Kelvin range to expose.",
+        "data": {
+          "entities": "Target lights",
+          "min_kelvin": "Warmest Kelvin",
+          "max_kelvin": "Coolest Kelvin"
+        },
+        "data_description": {
+          "entities": "Choose one or more lights that support color temperature.",
+          "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
+          "max_kelvin": "Kelvin value exposed at the cool end of the proxy range."
+        }
+      }
+    },
+    "error": {
+      "no_entities": "Select at least one light.",
+      "unsupported_entity": "Every selected light must currently support color temperature.",
+      "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin."
+    }
+  }
+}

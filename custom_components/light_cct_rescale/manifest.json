@@ -1,0 +1,10 @@
+{
+  "domain": "light_cct_rescale",
+  "name": "Light CCT Rescale",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "version": "0.1.0"
+}

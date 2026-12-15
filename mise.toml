@@ -1,0 +1,22 @@
+[tools]
+python = "3.14.8"
+uv = "0.12.23"
+
+[env]
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.install]
+description = "Install locked development and test dependencies"
+run = "uv sync --locked"
+
+[tasks.test]
+description = "Run Home Assistant integration tests"
+run = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1"
+
+[tasks.lint]
+description = "Run Ruff lint and formatting checks"
+run = ["uv run ruff check .", "uv run ruff format --check ."]
+
+[tasks.check]
+description = "Run lint and test suite"
+depends = ["lint", "test"]

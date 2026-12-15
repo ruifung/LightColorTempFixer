@@ -1,0 +1,150 @@
+"""Config flow for Light CCT Rescale."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.components.light import ColorMode
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+
+from .const import (
+    CONF_ENTITIES,
+    CONF_MAX_KELVIN,
+    CONF_MIN_KELVIN,
+    DEFAULT_MAX_KELVIN,
+    DEFAULT_MIN_KELVIN,
+    DOMAIN,
+)
+
+
+def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
+    """Build the shared setup/options schema."""
+    defaults = defaults or {}
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_ENTITIES,
+                default=defaults.get(CONF_ENTITIES, []),
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="light", multiple=True)
+            ),
+            vol.Required(
+                CONF_MIN_KELVIN,
+                default=defaults.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1000, max=10000, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            ),
+            vol.Required(
+                CONF_MAX_KELVIN,
+                default=defaults.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1000, max=10000, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            ),
+        }
+    )
+
+
+def _selected_light_entities(hass: Any, entity_ids: list[str]) -> bool:
+    """Check that every selected entity currently advertises color temperature."""
+    for entity_id in entity_ids:
+        state = hass.states.get(entity_id)
+        if state is None:
+            return False
+        modes = state.attributes.get("supported_color_modes", ())
+        if (
+            ColorMode.COLOR_TEMP not in modes
+            and ColorMode.COLOR_TEMP.value not in modes
+        ):
+            return False
+    return True
+
+
+def _valid_range(user_input: dict[str, Any]) -> bool:
+    """Require a non-empty, warm-to-cold Kelvin range."""
+    return user_input[CONF_MIN_KELVIN] < user_input[CONF_MAX_KELVIN]
+
+
+class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    """Handle a config flow for Light CCT Rescale."""
+
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Set up selected lights and Kelvin range."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input[CONF_ENTITIES]:
+                errors["base"] = "no_entities"
+            elif not _selected_light_entities(self.hass, user_input[CONF_ENTITIES]):
+                errors["base"] = "unsupported_entity"
+            elif not _valid_range(user_input):
+                errors["base"] = "invalid_range"
+            else:
+                entity_ids = sorted(user_input[CONF_ENTITIES])
+                await self.async_set_unique_id(",".join(entity_ids))
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=f"CCT Rescale ({len(entity_ids)} lights)",
+                    data={
+                        **user_input,
+                        CONF_ENTITIES: entity_ids,
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="user", data_schema=_schema(), errors=errors
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> LightCCTRescaleOptionsFlow:
+        """Create the options flow."""
+        return LightCCTRescaleOptionsFlow()
+
+
+class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Manage selected lights and Kelvin range."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Update configuration and reload entry."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input[CONF_ENTITIES]:
+                errors["base"] = "no_entities"
+            elif not _selected_light_entities(self.hass, user_input[CONF_ENTITIES]):
+                errors["base"] = "unsupported_entity"
+            elif not _valid_range(user_input):
+                errors["base"] = "invalid_range"
+            else:
+                selected_entities = sorted(user_input[CONF_ENTITIES])
+                return self.async_create_entry(
+                    data={
+                        **user_input,
+                        CONF_ENTITIES: selected_entities,
+                    },
+                )
+
+        current = {**self.config_entry.options}
+        if not current:
+            current = {**self.config_entry.data}
+        defaults = {
+            CONF_ENTITIES: current.get(CONF_ENTITIES, []),
+            CONF_MIN_KELVIN: current.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
+            CONF_MAX_KELVIN: current.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
+        }
+        return self.async_show_form(
+            step_id="init", data_schema=_schema(defaults), errors=errors
+        )

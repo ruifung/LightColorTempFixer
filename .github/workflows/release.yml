@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Validate and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged commit
+        uses: actions/checkout@v4
+
+      - name: Install mise tools
+        uses: jdx/mise-action@v2
+
+      - name: Install locked dependencies
+        run: mise run install
+
+      - name: Run tests
+        run: uv run pytest -q
+
+      - name: Lint and check formatting
+        run: mise run lint
+
+      - name: Verify manifest version matches tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          tag_version="${RELEASE_TAG#v}"
+          manifest_version="$(jq -r '.version' custom_components/light_cct_rescale/manifest.json)"
+          if [[ "$tag_version" != "$manifest_version" ]]; then
+            echo "Tag version ($tag_version) does not match manifest version ($manifest_version)." >&2
+            exit 1
+          fi
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" --verify-tag --generate-notes

@@ -1,0 +1,26 @@
+[project]
+name = "light-cct-rescale"
+version = "0.1.0"
+description = "Tests and development tooling for the Light CCT Rescale Home Assistant integration"
+requires-python = ">=3.14.2,<3.15"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest-homeassistant==2026.12.2",
+    "ruff==0.14.10",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
