@@ -243,6 +243,9 @@ class RescaledLight(LightEntity):
         proxies.append(self)
         self.async_on_remove(lambda: proxies.remove(self) if self in proxies else None)
         self._subscribe_to_target()
+        self.async_on_remove(
+            lambda: self._target_unsub() if self._target_unsub is not None else None
+        )
         if self._group_member_ids is not None:
             self._group_unsub = async_track_state_change_event(
                 self._hass, [self._target_entity_id], self._async_group_state_changed
@@ -259,7 +262,6 @@ class RescaledLight(LightEntity):
         self._target_unsub = async_track_state_change_event(
             self._hass, [self._target_entity_id], self._async_target_changed
         )
-        self.async_on_remove(self._target_unsub)
 
     def _refresh_target_reference(self) -> None:
         """Rebind state tracking after source entity ID changes."""

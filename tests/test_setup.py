@@ -299,6 +299,7 @@ async def test_group_helper_tracks_supported_member_proxies(hass):
     assert hass.states.get(member_proxy.entity_id).attributes["target_entity_id"] == (
         "light.member_ct_renamed"
     )
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_home_assistant_group_helper_tracks_members(hass):
