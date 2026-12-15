@@ -1,0 +1,115 @@
+"""Safely probe target color-temperature limits."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+from uuid import uuid4
+
+from homeassistant.components import light
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
+
+_LEARN_THRESHOLD_KELVIN = 50
+_PROBE_TIMEOUT = 8
+
+
+async def _set_and_read_kelvin(
+    hass: HomeAssistant, entity_id: str, requested_kelvin: float
+) -> float | None:
+    """Set a test temperature and wait for target state feedback."""
+    before = hass.states.get(entity_id)
+    previous = (
+        before.attributes.get("color_temp_kelvin") if before is not None else None
+    )
+    loop = asyncio.get_running_loop()
+    result: asyncio.Future[float] = loop.create_future()
+
+    @callback
+    def state_changed(event: Any) -> None:
+        new_state = event.data.get("new_state")
+        if new_state is None:
+            return
+        value = new_state.attributes.get("color_temp_kelvin")
+        if value is not None and (previous is None or float(value) != float(previous)):
+            if not result.done():
+                result.set_result(float(value))
+
+    remove_listener = async_track_state_change_event(hass, [entity_id], state_changed)
+    try:
+        await hass.services.async_call(
+            light.DOMAIN,
+            light.SERVICE_TURN_ON,
+            {"entity_id": entity_id, light.ATTR_COLOR_TEMP_KELVIN: requested_kelvin},
+            blocking=True,
+        )
+        current = hass.states.get(entity_id)
+        current_kelvin = (
+            current.attributes.get("color_temp_kelvin") if current is not None else None
+        )
+        if current_kelvin is not None and (
+            previous is None or float(current_kelvin) != float(previous)
+        ):
+            return float(current_kelvin)
+        try:
+            return await asyncio.wait_for(result, timeout=_PROBE_TIMEOUT)
+        except TimeoutError:
+            return None
+    finally:
+        remove_listener()
+
+
+async def async_probe_lights(
+    hass: HomeAssistant, entity_ids: list[str]
+) -> dict[str, dict[str, int | float | None]]:
+    """Probe both advertised endpoints, restoring every light via a scene."""
+    scene_id = f"cct_rescale_probe_{uuid4().hex[:12]}"
+    scene_entity_id = f"scene.{scene_id}"
+    await hass.services.async_call(
+        "scene",
+        "create",
+        {"scene_id": scene_id, "snapshot_entities": entity_ids},
+        blocking=True,
+    )
+    learned: dict[str, dict[str, int | float | None]] = {}
+    try:
+        for entity_id in entity_ids:
+            state = hass.states.get(entity_id)
+            if state is None:
+                continue
+            low = float(state.attributes.get("min_color_temp_kelvin", 2000))
+            high = float(state.attributes.get("max_color_temp_kelvin", 6535))
+            if low >= high:
+                continue
+            result: dict[str, int | float | None] = {
+                "min_kelvin": None,
+                "max_kelvin": None,
+                "observations": 0,
+            }
+            for edge, requested in (("min", low), ("max", high)):
+                actual = await _set_and_read_kelvin(hass, entity_id, requested)
+                if actual is None:
+                    continue
+                if edge == "min" and actual > requested + _LEARN_THRESHOLD_KELVIN:
+                    result["min_kelvin"] = actual
+                    result["observations"] += 1
+                elif edge == "max" and actual < requested - _LEARN_THRESHOLD_KELVIN:
+                    result["max_kelvin"] = actual
+                    result["observations"] += 1
+            learned[entity_id] = result
+    finally:
+        try:
+            await hass.services.async_call(
+                "scene",
+                "turn_on",
+                {"entity_id": scene_entity_id},
+                blocking=True,
+            )
+        finally:
+            await hass.services.async_call(
+                "scene",
+                "delete",
+                {"entity_id": scene_entity_id},
+                blocking=True,
+            )
+    return learned

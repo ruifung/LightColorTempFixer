@@ -7,19 +7,22 @@
         "data": {
           "entities": "Target lights",
           "min_kelvin": "Warmest Kelvin",
-          "max_kelvin": "Coolest Kelvin"
+          "max_kelvin": "Coolest Kelvin",
+          "probe_lights": "Probe lights now"
         },
         "data_description": {
           "entities": "Choose one or more lights that support color temperature.",
           "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
-          "max_kelvin": "Kelvin value exposed at the cool end of the proxy range."
+          "max_kelvin": "Kelvin value exposed at the cool end of the proxy range.",
+          "probe_lights": "Temporarily test both color-temperature limits, then restore selected lights using a scene snapshot. Lights may change briefly."
         }
       }
     },
     "error": {
       "no_entities": "Select at least one light.",
       "unsupported_entity": "Every selected light must currently support color temperature.",
-      "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin."
+      "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin.",
+      "probe_failed": "Could not probe lights. Their snapshot restoration was attempted; check their current states."
     },
     "abort": {
       "already_configured": "This exact set of lights is already configured."
@@ -33,19 +36,22 @@
         "data": {
           "entities": "Target lights",
           "min_kelvin": "Warmest Kelvin",
-          "max_kelvin": "Coolest Kelvin"
+          "max_kelvin": "Coolest Kelvin",
+          "probe_lights": "Probe lights now"
         },
         "data_description": {
           "entities": "Choose one or more lights that support color temperature.",
           "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
-          "max_kelvin": "Kelvin value exposed at the cool end of the proxy range."
+          "max_kelvin": "Kelvin value exposed at the cool end of the proxy range.",
+          "probe_lights": "Temporarily test both color-temperature limits, then restore selected lights using a scene snapshot. Lights may change briefly."
         }
       }
     },
     "error": {
       "no_entities": "Select at least one light.",
       "unsupported_entity": "Every selected light must currently support color temperature.",
-      "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin."
+      "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin.",
+      "probe_failed": "Could not probe lights. Their snapshot restoration was attempted; check their current states."
     }
   }
 }

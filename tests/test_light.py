@@ -125,3 +125,52 @@ async def test_turn_off_forwards_transition_and_flash(hass, monkeypatch):
         "flash": "long",
     }
     assert kwargs["blocking"] is True
+
+
+async def test_learns_inward_clamp_from_target_state(hass):
+    """A target readback at requested lower edge narrows effective bounds."""
+    _target_state(hass, min_kelvin=2000, max_kelvin=6500, color_temp=2200)
+    proxy = RescaledLight(hass, _entry(), "light.target", 2700, 6500)
+    proxy._pending_command = (2000, "min")
+
+    proxy._learn_effective_bound()
+
+    assert proxy._target_bounds() == (2200, 6500)
+    assert proxy._calibration["observations"] == 1
+
+
+async def test_diagnostics_exposes_bounds_without_entity_ids(hass):
+    """Diagnostics include advertised and learned bounds, but redact IDs."""
+    from custom_components.light_cct_rescale.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    _target_state(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="CCT Rescale",
+        data={
+            "entities": ["light.target"],
+            "min_kelvin": 2700,
+            "max_kelvin": 6500,
+        },
+    )
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
+        "light.target": {"min_kelvin": 2200, "max_kelvin": None, "observations": 1}
+    }
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["targets"] == [
+        {
+            "target": "target_1",
+            "available": True,
+            "advertised_min_kelvin": 2000,
+            "advertised_max_kelvin": 6500,
+            "learned_min_kelvin": 2200,
+            "learned_max_kelvin": None,
+            "effective_min_kelvin": 2200,
+            "effective_max_kelvin": 6500,
+            "learning_observations": 1,
+        }
+    ]

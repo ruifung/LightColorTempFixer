@@ -21,6 +21,8 @@ Use the button to open this repository in the Marketplace, then install it. Add 
 
 After installation, use the button or go to **Settings → Devices & services → Add integration**. Select target lights and set the warmest and coolest Kelvin values. Update these through the integration's **Configure** action. Restart Home Assistant if prompted.
 
+Optional **Probe lights now** tests each selected light's advertised warm and cool limits to detect device-side clamping. It is off by default. Probing changes each light briefly; the integration snapshots all selected lights into a temporary scene, restores that scene afterward, then deletes it.
+
 The entity selector filters to the `light` domain. Home Assistant does not offer a color-mode capability filter in this selector, so the flow validates that every chosen light currently advertises `color_temp`.
 
 For each target, proxy `min_kelvin` maps to its `min_color_temp_kelvin`, and proxy `max_kelvin` maps to its `max_color_temp_kelvin`. Bounds update with target state changes. Other supported light modes, state attributes, effects, transitions, and flashes pass through.

@@ -8,16 +8,20 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components.light import ColorMode
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_ENTITIES,
+    CONF_LEARNED_BOUNDS,
     CONF_MAX_KELVIN,
     CONF_MIN_KELVIN,
+    CONF_PROBE_LIGHTS,
     DEFAULT_MAX_KELVIN,
     DEFAULT_MIN_KELVIN,
     DOMAIN,
 )
+from .probe import async_probe_lights
 
 
 def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
@@ -47,6 +51,10 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
                     min=1000, max=10000, step=1, mode=selector.NumberSelectorMode.BOX
                 )
             ),
+            vol.Optional(
+                CONF_PROBE_LIGHTS,
+                default=defaults.get(CONF_PROBE_LIGHTS, False),
+            ): selector.BooleanSelector(),
         }
     )
 
@@ -92,11 +100,22 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 entity_ids = sorted(user_input[CONF_ENTITIES])
                 await self.async_set_unique_id(",".join(entity_ids))
                 self._abort_if_unique_id_configured()
+                learned_bounds = {}
+                if user_input.get(CONF_PROBE_LIGHTS, False):
+                    try:
+                        learned_bounds = await async_probe_lights(self.hass, entity_ids)
+                    except HomeAssistantError:
+                        errors["base"] = "probe_failed"
+                    if errors:
+                        return self.async_show_form(
+                            step_id="user", data_schema=_schema(), errors=errors
+                        )
                 return self.async_create_entry(
                     title=f"CCT Rescale ({len(entity_ids)} lights)",
                     data={
                         **user_input,
                         CONF_ENTITIES: entity_ids,
+                        CONF_LEARNED_BOUNDS: learned_bounds,
                     },
                 )
 
@@ -130,10 +149,44 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                 errors["base"] = "invalid_range"
             else:
                 selected_entities = sorted(user_input[CONF_ENTITIES])
+                previous_bounds = {
+                    entity_id: bounds
+                    for entity_id, bounds in self.config_entry.data.get(
+                        CONF_LEARNED_BOUNDS, {}
+                    ).items()
+                    if entity_id in selected_entities
+                }
+                previous_bounds.update(
+                    {
+                        entity_id: bounds
+                        for entity_id, bounds in self.config_entry.options.get(
+                            CONF_LEARNED_BOUNDS, {}
+                        ).items()
+                        if entity_id in selected_entities
+                    }
+                )
+                if user_input.get(CONF_PROBE_LIGHTS, False):
+                    try:
+                        previous_bounds = await async_probe_lights(
+                            self.hass, selected_entities
+                        )
+                    except HomeAssistantError:
+                        errors["base"] = "probe_failed"
+                        return self.async_show_form(
+                            step_id="init",
+                            data_schema=_schema(
+                                {
+                                    **user_input,
+                                    CONF_PROBE_LIGHTS: True,
+                                }
+                            ),
+                            errors=errors,
+                        )
                 return self.async_create_entry(
                     data={
                         **user_input,
                         CONF_ENTITIES: selected_entities,
+                        CONF_LEARNED_BOUNDS: previous_bounds,
                     },
                 )
 
@@ -144,6 +197,7 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
             CONF_ENTITIES: current.get(CONF_ENTITIES, []),
             CONF_MIN_KELVIN: current.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
             CONF_MAX_KELVIN: current.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
+            CONF_PROBE_LIGHTS: False,
         }
         return self.async_show_form(
             step_id="init", data_schema=_schema(defaults), errors=errors
