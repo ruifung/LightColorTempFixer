@@ -4,10 +4,22 @@ Home Assistant custom helper integration. It creates one independent proxy light
 
 ## Install in Home Assistant
 
+### Marketplace installation
+
+[![Open Light CCT Rescale in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ruifung&repository=LightColorTempFixer&category=integration)
+
+Use the button to open this repository in the Marketplace, then install it. Add it as a custom repository if prompted.
+
+### Manual installation
+
 1. Copy `custom_components/light_cct_rescale` into Home Assistant's `config/custom_components/` directory.
 2. Restart Home Assistant.
-3. Add **Light CCT Rescale** under **Settings → Devices & services → Add integration** (or **Helpers → Create helper**).
-4. Select target lights and set the warmest and coolest Kelvin values. Update these through the integration's **Configure** action.
+
+### Add the integration
+
+[![Add Light CCT Rescale to Home Assistant](https://my.home-assistant.io/badges/instance.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=light_cct_rescale)
+
+After installation, use the button or go to **Settings → Devices & services → Add integration**. Select target lights and set the warmest and coolest Kelvin values. Update these through the integration's **Configure** action. Restart Home Assistant if prompted.
 
 The entity selector filters to the `light` domain. Home Assistant does not offer a color-mode capability filter in this selector, so the flow validates that every chosen light currently advertises `color_temp`.
 
