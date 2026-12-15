@@ -16,7 +16,7 @@
           "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
           "max_kelvin": "Kelvin value exposed at the cool end of the proxy range.",
           "hide_original_entities": "Hide selected source lights in Home Assistant while these proxies are configured. They remain available to services and automations.",
-          "probe_lights": "Temporarily test both color-temperature limits, then restore selected lights using a scene snapshot. Lights may change briefly."
+          "probe_lights": "Temporarily test both color-temperature limits. Waits up to 45 seconds for device feedback and for the reading to settle, then restores selected lights using a scene snapshot. Lights may change briefly."
         }
       }
     },
@@ -48,7 +48,7 @@
           "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
           "max_kelvin": "Kelvin value exposed at the cool end of the proxy range.",
           "hide_original_entities": "Hide selected source lights in Home Assistant while these proxies are configured. They remain available to services and automations.",
-          "probe_lights": "Temporarily test both color-temperature limits, then restore selected lights using a scene snapshot. Lights may change briefly."
+          "probe_lights": "Temporarily test both color-temperature limits. Waits up to 45 seconds for device feedback and for the reading to settle, then restores selected lights using a scene snapshot. Lights may change briefly."
         }
       }
     },

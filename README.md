@@ -21,7 +21,7 @@ Use the button to open this repository in the Marketplace, then install it. Add 
 
 After installation, use the button or go to **Settings → Devices & services → Add integration**. Select a target light or light group and set the warmest and coolest Kelvin values. Update these through the integration's **Configure** action. Restart Home Assistant if prompted.
 
-Optional **Probe lights now** tests each selected light's advertised warm and cool limits to detect device-side clamping. It is off by default. Probing changes each light briefly; the integration snapshots all selected lights into a temporary scene, restores that scene afterward, then deletes it.
+Optional **Probe lights now** tests each selected light's advertised warm and cool limits to detect device-side clamping. It is off by default. The probe waits up to 45 seconds for device feedback and uses the last reading after 8 seconds without another change, avoiding transient Zigbee readings. Probing changes each light briefly; the integration snapshots all selected lights into a temporary scene, restores that scene afterward, then deletes it.
 
 **Hide original lights** is enabled by default. It hides selected source entities from Home Assistant's entity list while proxies are configured; source entities remain usable by services and automations. Visibility returns when no helper uses the source, or when this option is disabled.
 

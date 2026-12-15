@@ -11,7 +11,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 _LEARN_THRESHOLD_KELVIN = 50
-_PROBE_TIMEOUT = 8
+_PROBE_TIMEOUT = 45
+_PROBE_SETTLE_TIME = 8
 
 
 async def _set_and_read_kelvin(
@@ -22,18 +23,19 @@ async def _set_and_read_kelvin(
     previous = (
         before.attributes.get("color_temp_kelvin") if before is not None else None
     )
-    loop = asyncio.get_running_loop()
-    result: asyncio.Future[float] = loop.create_future()
+    changes: asyncio.Queue[float] = asyncio.Queue()
+    last_value = float(previous) if previous is not None else None
 
     @callback
     def state_changed(event: Any) -> None:
+        nonlocal last_value
         new_state = event.data.get("new_state")
         if new_state is None:
             return
         value = new_state.attributes.get("color_temp_kelvin")
-        if value is not None and (previous is None or float(value) != float(previous)):
-            if not result.done():
-                result.set_result(float(value))
+        if value is not None and (last_value is None or float(value) != last_value):
+            last_value = float(value)
+            changes.put_nowait(last_value)
 
     remove_listener = async_track_state_change_event(hass, [entity_id], state_changed)
     try:
@@ -43,18 +45,24 @@ async def _set_and_read_kelvin(
             {"entity_id": entity_id, light.ATTR_COLOR_TEMP_KELVIN: requested_kelvin},
             blocking=True,
         )
-        current = hass.states.get(entity_id)
-        current_kelvin = (
-            current.attributes.get("color_temp_kelvin") if current is not None else None
-        )
-        if current_kelvin is not None and (
-            previous is None or float(current_kelvin) != float(previous)
-        ):
-            return float(current_kelvin)
-        try:
-            return await asyncio.wait_for(result, timeout=_PROBE_TIMEOUT)
-        except TimeoutError:
-            return None
+        deadline = asyncio.get_running_loop().time() + _PROBE_TIMEOUT
+        quiet_until = None
+        latest = None
+        while True:
+            now = asyncio.get_running_loop().time()
+            wake_at = (
+                min(deadline, quiet_until) if quiet_until is not None else deadline
+            )
+            try:
+                value = await asyncio.wait_for(
+                    changes.get(), timeout=max(0, wake_at - now)
+                )
+            except TimeoutError:
+                if quiet_until is not None and latest is not None:
+                    return latest
+                return None
+            latest = value
+            quiet_until = asyncio.get_running_loop().time() + _PROBE_SETTLE_TIME
     finally:
         remove_listener()
 
