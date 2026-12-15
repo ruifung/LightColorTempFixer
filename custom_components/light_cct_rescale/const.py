@@ -5,6 +5,8 @@ from typing import Final
 DOMAIN: Final = "light_cct_rescale"
 
 CONF_ENTITIES: Final = "entities"
+CONF_ENTITY_REFERENCES: Final = "entity_references"
+CONF_GROUP_MEMBERS: Final = "group_members"
 CONF_MIN_KELVIN: Final = "min_kelvin"
 CONF_MAX_KELVIN: Final = "max_kelvin"
 CONF_PROBE_LIGHTS: Final = "probe_lights"

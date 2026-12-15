@@ -6,11 +6,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
-    CONF_ENTITIES,
+    CONF_GROUP_MEMBERS,
     CONF_HIDDEN_ENTITIES,
     CONF_HIDE_ORIGINAL_ENTITIES,
     DOMAIN,
     PLATFORMS,
+)
+from .group_utils import (
+    resolve_configured_entities,
+    resolve_entity_references,
+    resolve_group_members,
+    store_entity_reference,
 )
 
 
@@ -42,21 +48,44 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unloaded
 
 
-def _configured_entities(entry) -> set[str]:
+def _configured_entities(hass: HomeAssistant, entry) -> set[str]:
     """Return target entities configured by an entry."""
-    return set((entry.options or entry.data).get(CONF_ENTITIES, []))
+    config = {**entry.data, **entry.options}
+    return set(resolve_configured_entities(hass, config)) | resolve_group_members(
+        hass, entry.data.get(CONF_GROUP_MEMBERS, [])
+    )
 
 
 def _hide_target_entities(hass: HomeAssistant, entry) -> None:
     """Hide selected source entities while rescaled proxies are active."""
     registry = er.async_get(hass)
-    owned = set(entry.data.get(CONF_HIDDEN_ENTITIES, []))
-    for entity_id in _configured_entities(entry):
+    owned = set(
+        resolve_entity_references(hass, entry.data.get(CONF_HIDDEN_ENTITIES, []))
+    )
+    desired = _configured_entities(hass, entry)
+    stale = owned - desired
+    for entity_id in stale:
+        other_owner = any(
+            entity_id
+            in resolve_entity_references(hass, other.data.get(CONF_HIDDEN_ENTITIES, []))
+            for other in hass.config_entries.async_entries(DOMAIN)
+            if other.entry_id != entry.entry_id
+        )
+        registry_entry = registry.async_get(entity_id)
+        if (
+            not other_owner
+            and registry_entry is not None
+            and registry_entry.hidden_by is er.RegistryEntryHider.INTEGRATION
+        ):
+            registry.async_update_entity(entity_id, hidden_by=None)
+        owned.discard(entity_id)
+    for entity_id in desired:
         registry_entry = registry.async_get(entity_id)
         if registry_entry is None:
             continue
         other_owner = any(
-            entity_id in other.data.get(CONF_HIDDEN_ENTITIES, [])
+            entity_id
+            in resolve_entity_references(hass, other.data.get(CONF_HIDDEN_ENTITIES, []))
             for other in hass.config_entries.async_entries(DOMAIN)
             if other.entry_id != entry.entry_id
         )
@@ -69,10 +98,13 @@ def _hide_target_entities(hass: HomeAssistant, entry) -> None:
             entity_id in owned or other_owner
         ):
             owned.add(entity_id)
-    if owned != set(entry.data.get(CONF_HIDDEN_ENTITIES, [])):
+    stored_owned = [
+        store_entity_reference(hass, entity_id) for entity_id in sorted(owned)
+    ]
+    if stored_owned != entry.data.get(CONF_HIDDEN_ENTITIES, []):
         hass.config_entries.async_update_entry(
             entry,
-            data={**entry.data, CONF_HIDDEN_ENTITIES: sorted(owned)},
+            data={**entry.data, CONF_HIDDEN_ENTITIES: stored_owned},
         )
 
 
@@ -81,14 +113,16 @@ def _restore_target_visibility(hass: HomeAssistant, entry) -> None:
     registry = er.async_get(hass)
     other_targets = set().union(
         *(
-            _configured_entities(other)
+            _configured_entities(hass, other)
             for other in hass.config_entries.async_entries(DOMAIN)
             if other.entry_id != entry.entry_id
             and {**other.data, **other.options}.get(CONF_HIDE_ORIGINAL_ENTITIES, True)
         ),
         set(),
     )
-    for entity_id in entry.data.get(CONF_HIDDEN_ENTITIES, []):
+    for entity_id in resolve_entity_references(
+        hass, entry.data.get(CONF_HIDDEN_ENTITIES, [])
+    ):
         if entity_id in other_targets:
             continue
         registry_entry = registry.async_get(entity_id)

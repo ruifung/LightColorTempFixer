@@ -2,62 +2,62 @@
   "config": {
     "step": {
       "user": {
-        "title": "Create rescaled lights",
-        "description": "Select color-temperature lights and the Kelvin range to expose.",
+        "title": "Create CCT Rescale helper",
+        "description": "Choose one color-temperature light or light group and the Kelvin range for its proxy.",
         "data": {
-          "entities": "Target lights",
+          "entities": "Target light or light group",
           "min_kelvin": "Warmest Kelvin",
           "max_kelvin": "Coolest Kelvin",
           "hide_original_entities": "Hide original lights",
           "probe_lights": "Probe lights now"
         },
         "data_description": {
-          "entities": "Choose one or more lights that support color temperature.",
+          "entities": "Choose one light to create one proxy. Home Assistant light groups and Zigbee2MQTT groups are supported. A group helper also creates and manages proxies for its color-temperature-capable members, updating them automatically as membership changes. The group proxy controls the original group; member proxies control individual lights. Members without color-temperature support stay unproxied and are controlled through the group.",
           "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
           "max_kelvin": "Kelvin value exposed at the cool end of the proxy range.",
-          "hide_original_entities": "Hide selected source lights in Home Assistant while these proxies are configured. They remain available to services and automations.",
-          "probe_lights": "Temporarily test both color-temperature limits, then restore selected lights using a scene snapshot. Lights may change briefly."
+          "hide_original_entities": "Hide the source light, or the group and all its members, while this helper is configured. They remain available to services and automations.",
+          "probe_lights": "Temporarily test both color-temperature limits, then restore the selected light or group using a scene snapshot. Group members may change briefly."
         }
       }
     },
     "error": {
-      "no_entities": "Select at least one light.",
-      "unsupported_entity": "Every selected light must currently support color temperature.",
-      "already_proxied": "A selected light is already handled by another rescaled-light helper.",
+      "no_entities": "Select one light or light group.",
+      "unsupported_entity": "The selected light or group must currently support color temperature.",
+      "already_proxied": "The selected light, group, or one of its members is already handled by another rescaled-light helper.",
       "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin.",
-      "probe_failed": "Could not probe lights. Their snapshot restoration was attempted; check their current states."
+      "probe_failed": "Could not probe the target. Snapshot restoration was attempted; check its current state."
     },
     "abort": {
-      "already_configured": "This exact set of lights is already configured."
+      "already_configured": "This light or group already has a CCT Rescale helper."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Rescaled light settings",
-        "description": "Choose target lights and the Kelvin range to expose.",
+        "title": "CCT Rescale helper settings",
+        "description": "Choose one source light or light group and the Kelvin range for its proxy.",
         "data": {
-          "entities": "Target lights",
+          "entities": "Target light or light group",
           "min_kelvin": "Warmest Kelvin",
           "max_kelvin": "Coolest Kelvin",
           "hide_original_entities": "Hide original lights",
           "probe_lights": "Probe lights now"
         },
         "data_description": {
-          "entities": "Choose one or more lights that support color temperature.",
+          "entities": "One light creates one proxy. Home Assistant light groups and Zigbee2MQTT groups are supported. A group helper manages a group proxy and proxies for its color-temperature-capable members, updating them as membership changes. The group proxy controls the original group; member proxies control individual lights. Unsupported members stay unproxied and are controlled through the group.",
           "min_kelvin": "Kelvin value exposed at the warm end of the proxy range.",
           "max_kelvin": "Kelvin value exposed at the cool end of the proxy range.",
-          "hide_original_entities": "Hide selected source lights in Home Assistant while these proxies are configured. They remain available to services and automations.",
-          "probe_lights": "Temporarily test both color-temperature limits, then restore selected lights using a scene snapshot. Lights may change briefly."
+          "hide_original_entities": "Hide the source light, or the group and all its members, while this helper is configured. They remain available to services and automations.",
+          "probe_lights": "Temporarily test both color-temperature limits, then restore the selected light or group using a scene snapshot. Group members may change briefly."
         }
       }
     },
     "error": {
-      "no_entities": "Select at least one light.",
-      "unsupported_entity": "Every selected light must currently support color temperature.",
-      "already_proxied": "A selected light is already handled by another rescaled-light helper.",
+      "no_entities": "Select one light or light group.",
+      "unsupported_entity": "The selected light or group must currently support color temperature.",
+      "already_proxied": "The selected light, group, or one of its members is already handled by another rescaled-light helper.",
       "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin.",
-      "probe_failed": "Could not probe lights. Their snapshot restoration was attempted; check their current states."
+      "probe_failed": "Could not probe the target. Snapshot restoration was attempted; check its current state."
     }
   }
 }

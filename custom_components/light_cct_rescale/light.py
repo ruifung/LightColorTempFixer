@@ -7,7 +7,7 @@ from typing import Any
 from homeassistant.components import light
 from homeassistant.components.light import ColorMode, LightEntity, LightEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_GROUP_ENTITIES, Platform
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -15,13 +15,24 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
-    CONF_ENTITIES,
+    CONF_ENTITY_REFERENCES,
+    CONF_GROUP_MEMBERS,
+    CONF_HIDE_ORIGINAL_ENTITIES,
     CONF_LEARNED_BOUNDS,
     CONF_MAX_KELVIN,
     CONF_MIN_KELVIN,
     DEFAULT_MAX_KELVIN,
     DEFAULT_MIN_KELVIN,
     DOMAIN,
+)
+from .group_utils import (
+    entity_identity_key,
+    get_entity_identity,
+    get_group_members,
+    resolve_configured_entities,
+    resolve_entity_identity,
+    store_entity_reference,
+    store_group_members,
 )
 
 _LEARN_THRESHOLD_KELVIN = 50
@@ -32,19 +43,41 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create one proxy for each configured target light."""
+    """Create proxy light, plus managed member proxies for group targets."""
     options = {**entry.data, **entry.options}
-    entities = options.get(CONF_ENTITIES, [])
-    async_add_entities(
-        RescaledLight(
-            hass,
-            entry,
-            entity_id,
-            int(options.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN)),
-            int(options.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN)),
+    targets = resolve_configured_entities(hass, options)
+    if not targets:
+        return
+    references = [store_entity_reference(hass, entity_id) for entity_id in targets]
+    if entry.data.get(CONF_ENTITY_REFERENCES) != references:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_ENTITY_REFERENCES: references}
         )
-        for entity_id in entities
+    min_kelvin = int(options.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN))
+    max_kelvin = int(options.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN))
+    if len(targets) > 1:
+        # Keep existing multi-target entries working until users split them.
+        async_add_entities(
+            RescaledLight(hass, entry, entity_id, min_kelvin, max_kelvin)
+            for entity_id in targets
+        )
+        return
+    source_id = targets[0]
+    source_state = hass.states.get(source_id)
+    group_members = get_group_members(hass, source_id, source_state)
+    is_group = group_members is not None
+    group_proxy = RescaledLight(
+        hass,
+        entry,
+        source_id,
+        min_kelvin,
+        max_kelvin,
+        group_member_ids=group_members if is_group else None,
+        async_add_entities=async_add_entities,
     )
+    async_add_entities([group_proxy])
+    if is_group:
+        await group_proxy._async_sync_group_members(group_members)
 
 
 class RescaledLight(LightEntity):
@@ -59,11 +92,16 @@ class RescaledLight(LightEntity):
         target_entity_id: str,
         min_kelvin: int,
         max_kelvin: int,
+        *,
+        group_member_ids: list[str] | None = None,
+        async_add_entities: AddEntitiesCallback | None = None,
+        group_parent: RescaledLight | None = None,
     ) -> None:
         """Initialize proxy for a target entity."""
         self._hass = hass
         self._entry = entry
-        self._target_entity_id = target_entity_id
+        self._initial_target_entity_id = target_entity_id
+        self._target_identity = get_entity_identity(hass, target_entity_id)
         self._min_kelvin = min_kelvin
         self._max_kelvin = max_kelvin
         self._entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(
@@ -82,7 +120,14 @@ class RescaledLight(LightEntity):
             },
         )
         self._pending_command: tuple[float, str] | None = None
-        self._attr_unique_id = f"{entry.entry_id}_{target_entity_id}"
+        self._group_member_ids = group_member_ids
+        self._async_add_entities = async_add_entities
+        self._group_parent = group_parent
+        self._member_proxies: dict[str, RescaledLight] = {}
+        self._attr_unique_id = (
+            f"{entry.entry_id}_{entity_identity_key(self._target_identity)}"
+        )
+        self._migrate_proxy_registry_entry(target_entity_id)
         entity_registry_entry = er.async_get(hass).async_get(target_entity_id)
         if entity_registry_entry is not None and entity_registry_entry.device_id:
             target_device = dr.async_get(hass).async_get(
@@ -93,6 +138,8 @@ class RescaledLight(LightEntity):
                 self.device_entry = target_device
                 self._attr_has_entity_name = entity_registry_entry.has_entity_name
         self._state: State | None = hass.states.get(target_entity_id)
+        self._target_unsub = None
+        self._group_unsub = None
         default_name = target_entity_id.split(".", 1)[1]
         target_name = (
             self._state.attributes.get("friendly_name", default_name)
@@ -113,6 +160,26 @@ class RescaledLight(LightEntity):
         )
         self._sync_from_state()
 
+    def _migrate_proxy_registry_entry(self, target_entity_id: str) -> None:
+        """Preserve existing proxy registry entry while switching to stable IDs."""
+        registry = er.async_get(self._hass)
+        if registry.async_get_entity_id("light", DOMAIN, self._attr_unique_id):
+            return
+        legacy_target_ids = {target_entity_id}
+        legacy_target_ids.update(
+            member
+            for member in self._entry.data.get(CONF_GROUP_MEMBERS, [])
+            if isinstance(member, str)
+        )
+        for legacy_target_id in legacy_target_ids:
+            old_unique_id = f"{self._entry.entry_id}_{legacy_target_id}"
+            old_proxy_id = registry.async_get_entity_id("light", DOMAIN, old_unique_id)
+            if old_proxy_id is not None:
+                registry.async_update_entity(
+                    old_proxy_id, new_unique_id=self._attr_unique_id
+                )
+                return
+
     @property
     def available(self) -> bool:
         """Return whether the target light is available."""
@@ -121,13 +188,108 @@ class RescaledLight(LightEntity):
             "unknown",
         )
 
+    @property
+    def _target_entity_id(self) -> str:
+        """Resolve source entity ID dynamically from its stable identity."""
+        return resolve_entity_identity(
+            self._hass, self._target_identity, self._initial_target_entity_id
+        )
+
     async def async_added_to_hass(self) -> None:
         """Subscribe to target state changes."""
-        self.async_on_remove(
-            async_track_state_change_event(
-                self._hass, [self._target_entity_id], self._async_target_changed
+        self._subscribe_to_target()
+        if self._group_member_ids is not None:
+            self._group_unsub = async_track_state_change_event(
+                self._hass, [self._target_entity_id], self._async_group_state_changed
             )
+            self.async_on_remove(self._group_unsub)
+        if self._group_parent is not None:
+            self._group_parent._sync_from_state()
+            self._group_parent.async_write_ha_state()
+
+    def _subscribe_to_target(self) -> None:
+        """Subscribe to state changes for current resolved source entity ID."""
+        if self._target_unsub is not None:
+            self._target_unsub()
+        self._target_unsub = async_track_state_change_event(
+            self._hass, [self._target_entity_id], self._async_target_changed
         )
+        self.async_on_remove(self._target_unsub)
+
+    def _refresh_target_reference(self) -> None:
+        """Rebind state tracking after source entity ID changes."""
+        current_id = self._target_entity_id
+        if current_id == self._initial_target_entity_id:
+            return
+        self._initial_target_entity_id = current_id
+        self._state = self._hass.states.get(current_id)
+        self._subscribe_to_target()
+        self._sync_from_state()
+        self.async_write_ha_state()
+
+    @callback
+    def _async_group_state_changed(self, event: Any) -> None:
+        """Reconcile member proxies when source group membership changes."""
+        state = event.data.get("new_state")
+        if state is None:
+            return
+        members = get_group_members(self._hass, self._target_entity_id, state)
+        if members is None:
+            return
+        self._group_member_ids = members
+        self._hass.async_create_task(self._async_sync_group_members(members))
+
+    async def _async_sync_group_members(self, members: list[str]) -> None:
+        """Add supported member proxies and remove proxies for departed members."""
+        if self._async_add_entities is None:
+            return
+        options = {**self._entry.data, **self._entry.options}
+        min_kelvin = int(options.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN))
+        max_kelvin = int(options.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN))
+        added: list[RescaledLight] = []
+        supported_members = set()
+        for member_id in members:
+            state = self._hass.states.get(member_id)
+            modes = state.attributes.get("supported_color_modes", ()) if state else ()
+            if (
+                ColorMode.COLOR_TEMP not in modes
+                and ColorMode.COLOR_TEMP.value not in modes
+            ):
+                continue
+            member_key = entity_identity_key(get_entity_identity(self._hass, member_id))
+            supported_members.add(member_key)
+            if member_key in self._member_proxies:
+                self._member_proxies[member_key]._refresh_target_reference()
+            else:
+                proxy = RescaledLight(
+                    self._hass,
+                    self._entry,
+                    member_id,
+                    min_kelvin,
+                    max_kelvin,
+                    group_parent=self,
+                )
+                self._member_proxies[member_key] = proxy
+                added.append(proxy)
+        self._async_add_entities(added)
+        for member_key in set(self._member_proxies) - supported_members:
+            proxy = self._member_proxies.pop(member_key)
+            entity_id = proxy.entity_id
+            await proxy.async_remove(force_remove=True)
+            if entity_id:
+                er.async_get(self._hass).async_remove(entity_id)
+        stored_members = store_group_members(self._hass, set(members))
+        if self._entry.data.get(CONF_GROUP_MEMBERS, []) != stored_members:
+            self._hass.config_entries.async_update_entry(
+                self._entry,
+                data={**self._entry.data, CONF_GROUP_MEMBERS: stored_members},
+            )
+            from . import _hide_target_entities
+
+            if options.get(CONF_HIDE_ORIGINAL_ENTITIES, True):
+                _hide_target_entities(self._hass, self._entry)
+        self._sync_from_state()
+        self.async_write_ha_state()
 
     @callback
     def _async_target_changed(self, event: Any) -> None:
@@ -140,6 +302,20 @@ class RescaledLight(LightEntity):
     def _sync_from_state(self) -> None:
         """Copy target capabilities and live attributes."""
         self._attr_extra_state_attributes = {"target_entity_id": self._target_entity_id}
+        if self._group_member_ids is not None:
+            member_entity_ids = []
+            for member_id in self._group_member_ids:
+                member_key = entity_identity_key(
+                    get_entity_identity(self._hass, member_id)
+                )
+                proxy = self._member_proxies.get(member_key)
+                member_entity_ids.append(
+                    proxy.entity_id
+                    if proxy is not None and proxy.entity_id
+                    else member_id
+                )
+            self._attr_extra_state_attributes["entity_id"] = member_entity_ids
+            self._attr_extra_state_attributes[ATTR_GROUP_ENTITIES] = member_entity_ids
         state = self._state
         attrs = state.attributes if state is not None else {}
         raw_modes = attrs.get("supported_color_modes") or {ColorMode.COLOR_TEMP}

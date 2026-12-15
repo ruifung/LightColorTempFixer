@@ -14,6 +14,8 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_ENTITIES,
+    CONF_ENTITY_REFERENCES,
+    CONF_GROUP_MEMBERS,
     CONF_HIDE_ORIGINAL_ENTITIES,
     CONF_LEARNED_BOUNDS,
     CONF_MAX_KELVIN,
@@ -22,6 +24,12 @@ from .const import (
     DEFAULT_MAX_KELVIN,
     DEFAULT_MIN_KELVIN,
     DOMAIN,
+)
+from .group_utils import (
+    get_group_members,
+    resolve_configured_entities,
+    resolve_group_members,
+    store_entity_reference,
 )
 from .probe import async_probe_lights
 
@@ -84,12 +92,20 @@ def _has_existing_proxy(
     """Check whether a target is already proxied or is itself a proxy."""
     registry = er.async_get(hass)
     configured_entries = hass.config_entries.async_entries(DOMAIN)
+    targets = set(entity_ids)
     for entity_id in entity_ids:
+        state = hass.states.get(entity_id)
+        members = get_group_members(hass, entity_id, state)
+        if members is not None:
+            targets.update(members)
+    for entity_id in targets:
         entity = registry.async_get(entity_id)
         if entity is not None and entity.platform == DOMAIN:
             return True
         if any(
-            entity_id in {**entry.data, **entry.options}.get(CONF_ENTITIES, [])
+            entity_id
+            in set(resolve_configured_entities(hass, {**entry.data, **entry.options}))
+            | resolve_group_members(hass, entry.data.get(CONF_GROUP_MEMBERS, []))
             for entry in configured_entries
             if entry.entry_id != exclude_entry_id
         ):
@@ -147,6 +163,10 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     data={
                         **user_input,
                         CONF_ENTITIES: entity_ids,
+                        CONF_ENTITY_REFERENCES: [
+                            store_entity_reference(self.hass, entity_id)
+                            for entity_id in entity_ids
+                        ],
                         CONF_HIDE_ORIGINAL_ENTITIES: user_input.get(
                             CONF_HIDE_ORIGINAL_ENTITIES, True
                         ),
@@ -228,6 +248,10 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                     data={
                         **user_input,
                         CONF_ENTITIES: selected_entities,
+                        CONF_ENTITY_REFERENCES: [
+                            store_entity_reference(self.hass, entity_id)
+                            for entity_id in selected_entities
+                        ],
                         CONF_HIDE_ORIGINAL_ENTITIES: user_input.get(
                             CONF_HIDE_ORIGINAL_ENTITIES, True
                         ),
@@ -239,7 +263,7 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
         if not current:
             current = {**self.config_entry.data}
         defaults = {
-            CONF_ENTITIES: current.get(CONF_ENTITIES, []),
+            CONF_ENTITIES: resolve_configured_entities(self.hass, current),
             CONF_MIN_KELVIN: current.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
             CONF_MAX_KELVIN: current.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
             CONF_HIDE_ORIGINAL_ENTITIES: current.get(CONF_HIDE_ORIGINAL_ENTITIES, True),
