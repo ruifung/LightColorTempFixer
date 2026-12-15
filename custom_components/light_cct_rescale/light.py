@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from homeassistant.components import light
@@ -243,6 +244,9 @@ class RescaledLight(LightEntity):
         proxies.append(self)
         self.async_on_remove(lambda: proxies.remove(self) if self in proxies else None)
         self._subscribe_to_target()
+        self.async_on_remove(
+            lambda: self._target_unsub() if self._target_unsub is not None else None
+        )
         if self._group_member_ids is not None:
             self._group_unsub = async_track_state_change_event(
                 self._hass, [self._target_entity_id], self._async_group_state_changed
@@ -259,7 +263,6 @@ class RescaledLight(LightEntity):
         self._target_unsub = async_track_state_change_event(
             self._hass, [self._target_entity_id], self._async_target_changed
         )
-        self.async_on_remove(self._target_unsub)
 
     def _refresh_target_reference(self) -> None:
         """Rebind state tracking after source entity ID changes."""
@@ -397,17 +400,45 @@ class RescaledLight(LightEntity):
     def _target_bounds(self) -> tuple[float, float]:
         """Read the target's current Kelvin bounds, falling back to HA defaults."""
         attrs = self._state.attributes if self._state is not None else {}
-        lower = float(attrs.get("min_color_temp_kelvin", 2000))
-        upper = float(attrs.get("max_color_temp_kelvin", 6535))
-        if lower >= upper:
-            lower, upper = 2000.0, 6535.0
+        try:
+            advertised_lower = float(attrs.get("min_color_temp_kelvin", 2000))
+            advertised_upper = float(attrs.get("max_color_temp_kelvin", 6535))
+        except (TypeError, ValueError):
+            advertised_lower, advertised_upper = 2000.0, 6535.0
+        if (
+            not math.isfinite(advertised_lower)
+            or not math.isfinite(advertised_upper)
+            or advertised_lower >= advertised_upper
+        ):
+            advertised_lower, advertised_upper = 2000.0, 6535.0
+
+        lower = advertised_lower
+        upper = advertised_upper
         learned_min = self._calibration["min_kelvin"]
         learned_max = self._calibration["max_kelvin"]
         if learned_min is not None:
-            lower = max(lower, learned_min)
+            try:
+                learned_min = float(learned_min)
+                if (
+                    math.isfinite(learned_min)
+                    and advertised_lower <= learned_min < advertised_upper
+                ):
+                    lower = max(lower, learned_min)
+            except (TypeError, ValueError):
+                pass
         if learned_max is not None:
-            upper = min(upper, learned_max)
-        return (lower, upper) if lower < upper else (lower, upper)
+            try:
+                learned_max = float(learned_max)
+                if (
+                    math.isfinite(learned_max)
+                    and advertised_lower < learned_max <= advertised_upper
+                ):
+                    upper = min(upper, learned_max)
+            except (TypeError, ValueError):
+                pass
+        if lower >= upper:
+            return advertised_lower, advertised_upper
+        return lower, upper
 
     def _rescale_from_target(self, value: int | float | None) -> int | None:
         """Convert target Kelvin into configured Kelvin range via mireds."""

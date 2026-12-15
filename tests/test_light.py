@@ -166,6 +166,25 @@ async def test_state_feedback_does_not_change_probed_bounds(hass, monkeypatch):
     assert proxy._calibration["observations"] == 2
 
 
+async def test_invalid_learned_bounds_fall_back_to_advertised_range(hass):
+    """Malformed or conflicting learned bounds must not produce invalid scaling."""
+    _target_state(hass, min_kelvin=2000, max_kelvin=6500)
+    entry = _entry(
+        {
+            CONF_LEARNED_BOUNDS: {
+                "light.target": {
+                    "min_kelvin": 7000,
+                    "max_kelvin": 1000,
+                    "observations": 2,
+                }
+            }
+        }
+    )
+    proxy = RescaledLight(hass, entry, "light.target", 2700, 6500)
+
+    assert proxy._target_bounds() == (2000, 6500)
+
+
 async def test_diagnostics_exposes_bounds_without_entity_ids(hass):
     """Diagnostics include advertised and learned bounds, but redact IDs."""
     from custom_components.light_cct_rescale.diagnostics import (

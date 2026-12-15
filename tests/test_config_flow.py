@@ -160,6 +160,29 @@ async def test_probe_review_allows_manual_endpoint_correction(hass, monkeypatch)
     }
 
 
+def test_probe_review_rejects_bounds_outside_advertised_range(hass):
+    """Manual probe endpoints must remain inside the live advertised range."""
+    hass.states.async_set(
+        "light.warm",
+        "off",
+        {
+            "supported_color_modes": ["color_temp"],
+            "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6500,
+        },
+    )
+    learned = {"light.warm": {}}
+    user_input = dict(
+        zip(
+            config_flow._probe_review_field_keys("light.warm"),
+            (7000, 6300),
+            strict=True,
+        )
+    )
+
+    assert not config_flow._apply_probe_review(hass, learned, "light.warm", user_input)
+
+
 async def test_config_flow_rejects_target_already_used_by_proxy(hass):
     """Do not create overlapping helpers for the same physical target."""
     hass.states.async_set(
