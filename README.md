@@ -17,7 +17,7 @@ Use the button to open this repository in the Marketplace, then install it. Add 
 
 ### Add the integration
 
-[![Add Light CCT Rescale to Home Assistant](https://my.home-assistant.io/badges/instance.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=light_cct_rescale)
+[![Add Light CCT Rescale to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=light_cct_rescale)
 
 After installation, use the button or go to **Settings → Devices & services → Add integration**. Select target lights and set the warmest and coolest Kelvin values. Update these through the integration's **Configure** action. Restart Home Assistant if prompted.
 
