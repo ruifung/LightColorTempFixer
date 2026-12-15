@@ -167,10 +167,17 @@ async def test_diagnostics_exposes_bounds_without_entity_ids(hass):
             "available": True,
             "advertised_min_kelvin": 2000,
             "advertised_max_kelvin": 6500,
+            "advertised_min_mireds": 154,
+            "advertised_max_mireds": 500,
             "learned_min_kelvin": 2200,
             "learned_max_kelvin": None,
+            "learned_min_mireds": None,
+            "learned_max_mireds": 455,
             "effective_min_kelvin": 2200,
             "effective_max_kelvin": 6500,
+            "effective_min_mireds": 154,
+            "effective_max_mireds": 455,
+            "current_color_temp_mireds": 235,
             "learning_observations": 1,
         }
     ]

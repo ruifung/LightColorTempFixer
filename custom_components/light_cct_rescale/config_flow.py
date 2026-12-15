@@ -9,10 +9,12 @@ from homeassistant import config_entries
 from homeassistant.components.light import ColorMode
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_ENTITIES,
+    CONF_HIDE_ORIGINAL_ENTITIES,
     CONF_LEARNED_BOUNDS,
     CONF_MAX_KELVIN,
     CONF_MIN_KELVIN,
@@ -51,7 +53,11 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
                     min=1000, max=10000, step=1, mode=selector.NumberSelectorMode.BOX
                 )
             ),
-            vol.Optional(
+            vol.Required(
+                CONF_HIDE_ORIGINAL_ENTITIES,
+                default=defaults.get(CONF_HIDE_ORIGINAL_ENTITIES, True),
+            ): selector.BooleanSelector(),
+            vol.Required(
                 CONF_PROBE_LIGHTS,
                 default=defaults.get(CONF_PROBE_LIGHTS, False),
             ): selector.BooleanSelector(),
@@ -74,6 +80,25 @@ def _selected_light_entities(hass: Any, entity_ids: list[str]) -> bool:
     return True
 
 
+def _has_existing_proxy(
+    hass: Any, entity_ids: list[str], *, exclude_entry_id: str | None = None
+) -> bool:
+    """Check whether a target is already proxied or is itself a proxy."""
+    registry = er.async_get(hass)
+    configured_entries = hass.config_entries.async_entries(DOMAIN)
+    for entity_id in entity_ids:
+        entity = registry.async_get(entity_id)
+        if entity is not None and entity.platform == DOMAIN:
+            return True
+        if any(
+            entity_id in {**entry.data, **entry.options}.get(CONF_ENTITIES, [])
+            for entry in configured_entries
+            if entry.entry_id != exclude_entry_id
+        ):
+            return True
+    return False
+
+
 def _valid_range(user_input: dict[str, Any]) -> bool:
     """Require a non-empty, warm-to-cold Kelvin range."""
     return user_input[CONF_MIN_KELVIN] < user_input[CONF_MAX_KELVIN]
@@ -94,6 +119,8 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "no_entities"
             elif not _selected_light_entities(self.hass, user_input[CONF_ENTITIES]):
                 errors["base"] = "unsupported_entity"
+            elif _has_existing_proxy(self.hass, user_input[CONF_ENTITIES]):
+                errors["base"] = "already_proxied"
             elif not _valid_range(user_input):
                 errors["base"] = "invalid_range"
             else:
@@ -115,6 +142,9 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     data={
                         **user_input,
                         CONF_ENTITIES: entity_ids,
+                        CONF_HIDE_ORIGINAL_ENTITIES: user_input.get(
+                            CONF_HIDE_ORIGINAL_ENTITIES, True
+                        ),
                         CONF_LEARNED_BOUNDS: learned_bounds,
                     },
                 )
@@ -145,6 +175,12 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                 errors["base"] = "no_entities"
             elif not _selected_light_entities(self.hass, user_input[CONF_ENTITIES]):
                 errors["base"] = "unsupported_entity"
+            elif _has_existing_proxy(
+                self.hass,
+                user_input[CONF_ENTITIES],
+                exclude_entry_id=self.config_entry.entry_id,
+            ):
+                errors["base"] = "already_proxied"
             elif not _valid_range(user_input):
                 errors["base"] = "invalid_range"
             else:
@@ -186,6 +222,9 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                     data={
                         **user_input,
                         CONF_ENTITIES: selected_entities,
+                        CONF_HIDE_ORIGINAL_ENTITIES: user_input.get(
+                            CONF_HIDE_ORIGINAL_ENTITIES, True
+                        ),
                         CONF_LEARNED_BOUNDS: previous_bounds,
                     },
                 )
@@ -197,6 +236,7 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
             CONF_ENTITIES: current.get(CONF_ENTITIES, []),
             CONF_MIN_KELVIN: current.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
             CONF_MAX_KELVIN: current.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
+            CONF_HIDE_ORIGINAL_ENTITIES: current.get(CONF_HIDE_ORIGINAL_ENTITIES, True),
             CONF_PROBE_LIGHTS: False,
         }
         return self.async_show_form(

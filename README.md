@@ -23,6 +23,8 @@ After installation, use the button or go to **Settings â†’ Devices & services â†
 
 Optional **Probe lights now** tests each selected light's advertised warm and cool limits to detect device-side clamping. It is off by default. Probing changes each light briefly; the integration snapshots all selected lights into a temporary scene, restores that scene afterward, then deletes it.
 
+**Hide original lights** is enabled by default. It hides selected source entities from Home Assistant's entity list while proxies are configured; source entities remain usable by services and automations. Visibility returns when no helper uses the source, or when this option is disabled.
+
 The entity selector filters to the `light` domain. Home Assistant does not offer a color-mode capability filter in this selector, so the flow validates that every chosen light currently advertises `color_temp`.
 
 For each target, proxy `min_kelvin` maps to its `min_color_temp_kelvin`, and proxy `max_kelvin` maps to its `max_color_temp_kelvin`. Bounds update with target state changes. Other supported light modes, state attributes, effects, transitions, and flashes pass through.

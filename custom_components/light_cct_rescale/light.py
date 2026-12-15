@@ -9,6 +9,9 @@ from homeassistant.components.light import ColorMode, LightEntity, LightEntityFe
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -81,6 +84,17 @@ class RescaledLight(LightEntity):
         )
         self._pending_command: tuple[float, str] | None = None
         self._attr_unique_id = f"{entry.entry_id}_{target_entity_id}"
+        entity_registry_entry = er.async_get(hass).async_get(target_entity_id)
+        if entity_registry_entry is not None and entity_registry_entry.device_id:
+            target_device = dr.async_get(hass).async_get(
+                entity_registry_entry.device_id
+            )
+            if target_device is not None:
+                self._attr_device_info = DeviceInfo(
+                    identifiers={(DOMAIN, f"{entry.entry_id}_{target_entity_id}")},
+                    name=f"{target_device.name} (CCT Rescaled)",
+                    via_device=sorted(target_device.identifiers)[0],
+                )
         self._state: State | None = hass.states.get(target_entity_id)
         default_name = target_entity_id.split(".", 1)[1]
         target_name = (
@@ -117,6 +131,7 @@ class RescaledLight(LightEntity):
 
     def _sync_from_state(self) -> None:
         """Copy target capabilities and live attributes."""
+        self._attr_extra_state_attributes = {"target_entity_id": self._target_entity_id}
         state = self._state
         attrs = state.attributes if state is not None else {}
         raw_modes = attrs.get("supported_color_modes") or {ColorMode.COLOR_TEMP}
