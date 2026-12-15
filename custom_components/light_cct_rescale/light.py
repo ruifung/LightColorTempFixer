@@ -36,7 +36,7 @@ from .group_utils import (
 )
 
 _LEARN_THRESHOLD_KELVIN = 50
-_CLAMP_THRESHOLD_KELVIN = 5
+_CLAMP_THRESHOLD_MIREDS = 1
 
 
 async def async_setup_entry(
@@ -376,13 +376,21 @@ class RescaledLight(LightEntity):
         if actual is None:
             return
         actual = float(actual)
-        if edge == "min" and actual > requested + _CLAMP_THRESHOLD_KELVIN:
+        requested_mireds = round(1_000_000 / requested)
+        actual_mireds = round(1_000_000 / actual)
+        if (
+            edge == "min"
+            and requested_mireds - actual_mireds >= _CLAMP_THRESHOLD_MIREDS
+        ):
             previous = self._calibration["min_kelvin"]
             _lower, upper = self._target_bounds()
             if actual < upper:
                 self._calibration["min_kelvin"] = max(previous or 0, actual)
                 self._calibration["observations"] += 1
-        elif edge == "max" and actual < requested - _CLAMP_THRESHOLD_KELVIN:
+        elif (
+            edge == "max"
+            and actual_mireds - requested_mireds >= _CLAMP_THRESHOLD_MIREDS
+        ):
             previous = self._calibration["max_kelvin"]
             lower, _upper = self._target_bounds()
             if actual > lower:
