@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from homeassistant.components.light import ColorMode
 from homeassistant.const import ATTR_ENTITY_ID
 from pytest_homeassistant.common import MockConfigEntry
@@ -45,7 +47,7 @@ async def test_exposes_mapped_state_and_live_bounds(hass):
     proxy = RescaledLight(hass, _entry(), "light.target", 2700, 6500)
 
     assert proxy.supported_color_modes == {ColorMode.COLOR_TEMP, ColorMode.HS}
-    assert proxy.color_temp_kelvin == 4600
+    assert proxy.color_temp_kelvin == 4883
     assert proxy.min_color_temp_kelvin == 2700
     assert proxy.max_color_temp_kelvin == 6500
     assert proxy.brightness == 180
@@ -85,7 +87,7 @@ async def test_turn_on_rescales_kelvin_and_passes_other_arguments(hass, monkeypa
     monkeypatch.setattr(type(hass.services), "async_call", capture_service_call)
 
     await proxy.async_turn_on(
-        color_temp_kelvin=4600,
+        color_temp_kelvin=4883,
         brightness=128,
         effect="Pulse",
         transition=2,
@@ -97,12 +99,13 @@ async def test_turn_on_rescales_kelvin_and_passes_other_arguments(hass, monkeypa
     assert args[:2] == ("light", "turn_on")
     assert args[2] == {
         ATTR_ENTITY_ID: "light.target",
-        "color_temp_kelvin": 4250,
+        "color_temp_kelvin": pytest.approx(4250, abs=1),
         "brightness": 128,
         "effect": "Pulse",
         "transition": 2,
         "flash": "short",
     }
+    assert isinstance(args[2]["color_temp_kelvin"], float)
     assert kwargs["blocking"] is True
 
 

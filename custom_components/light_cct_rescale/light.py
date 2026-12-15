@@ -410,20 +410,34 @@ class RescaledLight(LightEntity):
         return (lower, upper) if lower < upper else (lower, upper)
 
     def _rescale_from_target(self, value: int | float | None) -> int | None:
-        """Convert target Kelvin into configured Kelvin range."""
+        """Convert target Kelvin into configured Kelvin range via mireds."""
         if value is None:
             return None
         target_min, target_max = self._target_bounds()
-        ratio = (float(value) - target_min) / (target_max - target_min)
-        return round(self._min_kelvin + ratio * (self._max_kelvin - self._min_kelvin))
-
-    def _rescale_to_target(self, value: int | float) -> int:
-        """Convert configured Kelvin into target's current Kelvin range."""
-        target_min, target_max = self._target_bounds()
-        ratio = (float(value) - self._min_kelvin) / (
-            self._max_kelvin - self._min_kelvin
+        target_mired_min = 1_000_000.0 / target_max
+        target_mired_max = 1_000_000.0 / target_min
+        proxy_mired_min = 1_000_000.0 / self._max_kelvin
+        proxy_mired_max = 1_000_000.0 / self._min_kelvin
+        value_mired = 1_000_000.0 / float(value)
+        ratio = (value_mired - target_mired_min) / (
+            target_mired_max - target_mired_min
         )
-        return round(target_min + ratio * (target_max - target_min))
+        proxy_mired = proxy_mired_min + ratio * (proxy_mired_max - proxy_mired_min)
+        return round(1_000_000.0 / proxy_mired)
+
+    def _rescale_to_target(self, value: int | float) -> float:
+        """Convert configured Kelvin into target's current Kelvin range via mireds."""
+        target_min, target_max = self._target_bounds()
+        target_mired_min = 1_000_000.0 / target_max
+        target_mired_max = 1_000_000.0 / target_min
+        proxy_mired_min = 1_000_000.0 / self._max_kelvin
+        proxy_mired_max = 1_000_000.0 / self._min_kelvin
+        value_mired = 1_000_000.0 / float(value)
+        ratio = (value_mired - proxy_mired_min) / (
+            proxy_mired_max - proxy_mired_min
+        )
+        target_mired = target_mired_min + ratio * (target_mired_max - target_mired_min)
+        return 1_000_000.0 / target_mired
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Forward light.turn_on, translating Kelvin when supplied."""
