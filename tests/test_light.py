@@ -139,6 +139,18 @@ async def test_learns_inward_clamp_from_target_state(hass):
     assert proxy._calibration["observations"] == 1
 
 
+async def test_learns_small_mired_clamp_from_kelvin_feedback(hass):
+    """Learn a realistic 500-to-495 mired warm-end clamp (~20 K)."""
+    _target_state(hass, min_kelvin=2000, max_kelvin=6500, color_temp=2020)
+    proxy = RescaledLight(hass, _entry(), "light.target", 2700, 6500)
+    proxy._pending_command = (2000, "min")
+
+    proxy._learn_effective_bound()
+
+    assert proxy._target_bounds() == (2020, 6500)
+    assert proxy._calibration["observations"] == 1
+
+
 async def test_diagnostics_exposes_bounds_without_entity_ids(hass):
     """Diagnostics include advertised and learned bounds, but redact IDs."""
     from custom_components.light_cct_rescale.diagnostics import (
