@@ -33,10 +33,8 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
         {
             vol.Required(
                 CONF_ENTITIES,
-                default=defaults.get(CONF_ENTITIES, []),
-            ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="light", multiple=True)
-            ),
+                default=(defaults.get(CONF_ENTITIES) or [None])[0],
+            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="light")),
             vol.Required(
                 CONF_MIN_KELVIN,
                 default=defaults.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
@@ -104,6 +102,12 @@ def _valid_range(user_input: dict[str, Any]) -> bool:
     return user_input[CONF_MIN_KELVIN] < user_input[CONF_MAX_KELVIN]
 
 
+def _selected_entities(user_input: dict[str, Any]) -> list[str]:
+    """Normalize selected entity value, including legacy list submissions."""
+    selected = user_input[CONF_ENTITIES]
+    return [selected] if isinstance(selected, str) else selected
+
+
 class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Light CCT Rescale."""
 
@@ -115,17 +119,18 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Set up selected lights and Kelvin range."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            if not user_input[CONF_ENTITIES]:
+            entity_ids = _selected_entities(user_input)
+            if len(entity_ids) != 1:
                 errors["base"] = "no_entities"
-            elif not _selected_light_entities(self.hass, user_input[CONF_ENTITIES]):
+            elif not _selected_light_entities(self.hass, entity_ids):
                 errors["base"] = "unsupported_entity"
-            elif _has_existing_proxy(self.hass, user_input[CONF_ENTITIES]):
+            elif _has_existing_proxy(self.hass, entity_ids):
                 errors["base"] = "already_proxied"
             elif not _valid_range(user_input):
                 errors["base"] = "invalid_range"
             else:
-                entity_ids = sorted(user_input[CONF_ENTITIES])
-                await self.async_set_unique_id(",".join(entity_ids))
+                entity_ids = sorted(entity_ids)
+                await self.async_set_unique_id(entity_ids[0])
                 self._abort_if_unique_id_configured()
                 learned_bounds = {}
                 if user_input.get(CONF_PROBE_LIGHTS, False):
@@ -138,7 +143,7 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             step_id="user", data_schema=_schema(), errors=errors
                         )
                 return self.async_create_entry(
-                    title=f"CCT Rescale ({len(entity_ids)} lights)",
+                    title=f"CCT Rescale: {entity_ids[0]}",
                     data={
                         **user_input,
                         CONF_ENTITIES: entity_ids,
@@ -171,20 +176,21 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
         """Update configuration and reload entry."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            if not user_input[CONF_ENTITIES]:
+            selected_entities = _selected_entities(user_input)
+            if len(selected_entities) != 1:
                 errors["base"] = "no_entities"
-            elif not _selected_light_entities(self.hass, user_input[CONF_ENTITIES]):
+            elif not _selected_light_entities(self.hass, selected_entities):
                 errors["base"] = "unsupported_entity"
             elif _has_existing_proxy(
                 self.hass,
-                user_input[CONF_ENTITIES],
+                selected_entities,
                 exclude_entry_id=self.config_entry.entry_id,
             ):
                 errors["base"] = "already_proxied"
             elif not _valid_range(user_input):
                 errors["base"] = "invalid_range"
             else:
-                selected_entities = sorted(user_input[CONF_ENTITIES])
+                selected_entities = sorted(selected_entities)
                 previous_bounds = {
                     entity_id: bounds
                     for entity_id, bounds in self.config_entry.data.get(

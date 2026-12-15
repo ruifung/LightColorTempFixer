@@ -49,30 +49,24 @@ async def test_config_flow_rejects_light_without_color_temperature(hass):
 
 
 async def test_config_flow_creates_entry_for_supported_targets(hass):
-    """Create one helper entry when selected lights support color temperature."""
+    """Create one helper entry for one selected light."""
     hass.states.async_set(
         "light.warm",
         "off",
         {"supported_color_modes": ["color_temp"]},
     )
-    hass.states.async_set(
-        "light.cool",
-        "off",
-        {"supported_color_modes": ["color_temp"]},
-    )
-
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": SOURCE_USER},
         data={
-            CONF_ENTITIES: ["light.cool", "light.warm"],
+            CONF_ENTITIES: "light.warm",
             CONF_MIN_KELVIN: 2700,
             CONF_MAX_KELVIN: 6500,
         },
     )
 
     assert result["type"] == "create_entry"
-    assert result["data"][CONF_ENTITIES] == ["light.cool", "light.warm"]
+    assert result["data"][CONF_ENTITIES] == ["light.warm"]
 
 
 async def test_config_flow_rejects_target_already_used_by_proxy(hass):

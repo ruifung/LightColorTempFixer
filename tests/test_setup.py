@@ -82,10 +82,10 @@ async def test_setup_creates_independent_proxy_for_each_target(hass):
         for state in proxy_states
         if state.attributes["target_entity_id"] == "light.warm"
     )
+    assert warm_proxy.attributes["friendly_name"].count("CCT Rescaled") == 1
     proxy_registry_entry = er.async_get(hass).async_get(warm_proxy.entity_id)
-    proxy_device = dr.async_get(hass).async_get(proxy_registry_entry.device_id)
-    assert proxy_device.via_device_id == source_device.id
-    assert proxy_device.area_id == source_area.id
+    assert proxy_registry_entry.device_id == source_device.id
+    assert dr.async_get(hass).async_get(source_device.id).area_id == source_area.id
 
     hass.states.async_set(
         "light.warm",

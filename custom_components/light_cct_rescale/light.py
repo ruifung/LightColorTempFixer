@@ -9,10 +9,8 @@ from homeassistant.components.light import ColorMode, LightEntity, LightEntityFe
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, State, callback
-from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -91,17 +89,9 @@ class RescaledLight(LightEntity):
                 entity_registry_entry.device_id
             )
             if target_device is not None:
-                area = (
-                    ar.async_get(hass).async_get_area(target_device.area_id)
-                    if target_device.area_id is not None
-                    else None
-                )
-                self._attr_device_info = DeviceInfo(
-                    identifiers={(DOMAIN, f"{entry.entry_id}_{target_entity_id}")},
-                    name=f"{target_device.name} (CCT Rescaled)",
-                    via_device=sorted(target_device.identifiers)[0],
-                    suggested_area=area.name if area is not None else None,
-                )
+                # Reuse source device directly, as HA's Switch as X helper does.
+                self.device_entry = target_device
+                self._attr_has_entity_name = entity_registry_entry.has_entity_name
         self._state: State | None = hass.states.get(target_entity_id)
         default_name = target_entity_id.split(".", 1)[1]
         target_name = (
@@ -109,7 +99,18 @@ class RescaledLight(LightEntity):
             if self._state is not None
             else default_name
         )
-        self._attr_name = f"{target_name} (CCT Rescaled)"
+        source_entity_name = (
+            entity_registry_entry.original_name
+            if entity_registry_entry is not None
+            else None
+        )
+        self._attr_name = (
+            f"{source_entity_name} (CCT Rescaled)"
+            if source_entity_name
+            else "CCT Rescaled"
+            if entity_registry_entry is not None and entity_registry_entry.device_id
+            else f"{target_name} (CCT Rescaled)"
+        )
         self._sync_from_state()
 
     @property
