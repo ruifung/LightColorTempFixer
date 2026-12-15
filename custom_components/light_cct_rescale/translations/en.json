@@ -18,6 +18,14 @@
           "hide_original_entities": "Hide the source light, or the group and all its members, while this helper is configured. They remain available to services and automations.",
           "probe_lights": "Temporarily test both color-temperature limits. Waits up to 45 seconds for device feedback and for the reading to settle, then restores the selected light or group using a scene snapshot. Group members may change briefly."
         }
+      },
+      "probe_review": {
+        "title": "Review probed device limits",
+        "description": "Review limits for {entity}. For groups, the group and each color-temperature member are probed one at a time. Correct inaccurate endpoints; leave blank if no clamp was detected.",
+        "data": {
+          "learned_min_kelvin": "Effective warmest device Kelvin",
+          "learned_max_kelvin": "Effective coolest device Kelvin"
+        }
       }
     },
     "error": {
@@ -25,7 +33,8 @@
       "unsupported_entity": "The selected light or group must currently support color temperature.",
       "already_proxied": "The selected light, group, or one of its members is already handled by another rescaled-light helper.",
       "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin.",
-      "probe_failed": "Could not probe the target. Snapshot restoration was attempted; check its current state."
+      "probe_failed": "Could not probe the target. Snapshot restoration was attempted; check its current state.",
+      "invalid_probe_bounds": "Effective warm Kelvin must be lower than effective cool Kelvin."
     },
     "abort": {
       "already_configured": "This light or group already has a CCT Rescale helper."
@@ -50,6 +59,14 @@
           "hide_original_entities": "Hide the source light, or the group and all its members, while this helper is configured. They remain available to services and automations.",
           "probe_lights": "Temporarily test both color-temperature limits. Waits up to 45 seconds for device feedback and for the reading to settle, then restores the selected light or group using a scene snapshot. Group members may change briefly."
         }
+      },
+      "probe_review": {
+        "title": "Review probed device limits",
+        "description": "Review limits for {entity}. For groups, the group and each color-temperature member are probed one at a time. Correct inaccurate endpoints; leave blank if no clamp was detected.",
+        "data": {
+          "learned_min_kelvin": "Effective warmest device Kelvin",
+          "learned_max_kelvin": "Effective coolest device Kelvin"
+        }
       }
     },
     "error": {
@@ -57,7 +74,8 @@
       "unsupported_entity": "The selected light or group must currently support color temperature.",
       "already_proxied": "The selected light, group, or one of its members is already handled by another rescaled-light helper.",
       "invalid_range": "Warmest Kelvin must be lower than coolest Kelvin.",
-      "probe_failed": "Could not probe the target. Snapshot restoration was attempted; check its current state."
+      "probe_failed": "Could not probe the target. Snapshot restoration was attempted; check its current state.",
+      "invalid_probe_bounds": "Effective warm Kelvin must be lower than effective cool Kelvin."
     }
   }
 }

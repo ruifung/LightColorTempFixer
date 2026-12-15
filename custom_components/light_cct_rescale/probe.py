@@ -10,7 +10,9 @@ from homeassistant.components import light
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
-_LEARN_THRESHOLD_KELVIN = 50
+from .group_utils import get_group_members
+
+_PROBE_CLAMP_THRESHOLD_MIREDS = 1
 _PROBE_TIMEOUT = 45
 _PROBE_SETTLE_TIME = 8
 
@@ -70,18 +72,31 @@ async def _set_and_read_kelvin(
 async def async_probe_lights(
     hass: HomeAssistant, entity_ids: list[str]
 ) -> dict[str, dict[str, int | float | None]]:
-    """Probe both advertised endpoints, restoring every light via a scene."""
+    """Probe selected lights and group members sequentially, then restore scene."""
+    probe_entity_ids = list(dict.fromkeys(entity_ids))
+    for entity_id in entity_ids:
+        members = get_group_members(hass, entity_id)
+        if members is None:
+            continue
+        probe_entity_ids.extend(
+            member
+            for member in members
+            if member not in probe_entity_ids
+            and (state := hass.states.get(member)) is not None
+            and "color_temp" in state.attributes.get("supported_color_modes", ())
+        )
+    probe_entity_ids = list(dict.fromkeys(probe_entity_ids))
     scene_id = f"cct_rescale_probe_{uuid4().hex[:12]}"
     scene_entity_id = f"scene.{scene_id}"
     await hass.services.async_call(
         "scene",
         "create",
-        {"scene_id": scene_id, "snapshot_entities": entity_ids},
+        {"scene_id": scene_id, "snapshot_entities": probe_entity_ids},
         blocking=True,
     )
     learned: dict[str, dict[str, int | float | None]] = {}
     try:
-        for entity_id in entity_ids:
+        for entity_id in probe_entity_ids:
             state = hass.states.get(entity_id)
             if state is None:
                 continue
@@ -98,10 +113,20 @@ async def async_probe_lights(
                 actual = await _set_and_read_kelvin(hass, entity_id, requested)
                 if actual is None:
                     continue
-                if edge == "min" and actual > requested + _LEARN_THRESHOLD_KELVIN:
+                requested_mireds = round(1_000_000 / requested)
+                actual_mireds = round(1_000_000 / actual)
+                if (
+                    edge == "min"
+                    and requested_mireds - actual_mireds
+                    >= _PROBE_CLAMP_THRESHOLD_MIREDS
+                ):
                     result["min_kelvin"] = actual
                     result["observations"] += 1
-                elif edge == "max" and actual < requested - _LEARN_THRESHOLD_KELVIN:
+                elif (
+                    edge == "max"
+                    and actual_mireds - requested_mireds
+                    >= _PROBE_CLAMP_THRESHOLD_MIREDS
+                ):
                     result["max_kelvin"] = actual
                     result["observations"] += 1
             learned[entity_id] = result

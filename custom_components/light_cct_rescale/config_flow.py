@@ -71,6 +71,45 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
     )
 
 
+def _probe_review_schema(learned: dict[str, Any], entity_id: str) -> vol.Schema:
+    """Build editable effective-endpoint fields from probe results."""
+    bounds = learned.get(entity_id, {})
+    number = selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1000, max=10000, step=1, mode=selector.NumberSelectorMode.BOX
+        )
+    )
+    fields = {}
+    for key, bound in (
+        ("learned_min_kelvin", "min_kelvin"),
+        ("learned_max_kelvin", "max_kelvin"),
+    ):
+        value = bounds.get(bound)
+        fields[
+            vol.Optional(key, default=value) if value is not None else vol.Optional(key)
+        ] = number
+    return vol.Schema(fields)
+
+
+def _apply_probe_review(
+    learned: dict[str, Any], entity_id: str, user_input: dict[str, Any]
+) -> bool:
+    """Apply manually reviewed source endpoints; return false for invalid range."""
+    bounds = learned.setdefault(
+        entity_id,
+        {"min_kelvin": None, "max_kelvin": None, "observations": 0},
+    )
+    for input_key, bound_key in (
+        ("learned_min_kelvin", "min_kelvin"),
+        ("learned_max_kelvin", "max_kelvin"),
+    ):
+        if input_key in user_input:
+            bounds[bound_key] = user_input[input_key]
+    minimum = bounds.get("min_kelvin")
+    maximum = bounds.get("max_kelvin")
+    return minimum is None or maximum is None or minimum < maximum
+
+
 def _selected_light_entities(hass: Any, entity_ids: list[str]) -> bool:
     """Check that every selected entity currently advertises color temperature."""
     for entity_id in entity_ids:
@@ -158,6 +197,35 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         return self.async_show_form(
                             step_id="user", data_schema=_schema(), errors=errors
                         )
+                    self._pending_probe_input = user_input
+                    self._pending_probe_entities = entity_ids
+                    self._pending_probe_bounds = learned_bounds
+                    self._pending_review_entities = list(learned_bounds)
+                    if not self._pending_review_entities:
+                        return self.async_create_entry(
+                            title=f"CCT Rescale: {entity_ids[0]}",
+                            data={
+                                **user_input,
+                                CONF_ENTITIES: entity_ids,
+                                CONF_ENTITY_REFERENCES: [
+                                    store_entity_reference(self.hass, target)
+                                    for target in entity_ids
+                                ],
+                                CONF_HIDE_ORIGINAL_ENTITIES: user_input.get(
+                                    CONF_HIDE_ORIGINAL_ENTITIES, True
+                                ),
+                                CONF_LEARNED_BOUNDS: learned_bounds,
+                            },
+                        )
+                    return self.async_show_form(
+                        step_id="probe_review",
+                        data_schema=_probe_review_schema(
+                            learned_bounds, self._pending_review_entities[0]
+                        ),
+                        description_placeholders={
+                            "entity": self._pending_review_entities[0]
+                        },
+                    )
                 return self.async_create_entry(
                     title=f"CCT Rescale: {entity_ids[0]}",
                     data={
@@ -176,6 +244,51 @@ class LightCCTRescaleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user", data_schema=_schema(), errors=errors
+        )
+
+    async def async_step_probe_review(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Allow correction of measured source endpoints before saving."""
+        entity_ids = self._pending_probe_entities
+        learned_bounds = self._pending_probe_bounds
+        review_entity = self._pending_review_entities[0]
+        if user_input is not None:
+            if not _apply_probe_review(learned_bounds, review_entity, user_input):
+                return self.async_show_form(
+                    step_id="probe_review",
+                    data_schema=_probe_review_schema(learned_bounds, review_entity),
+                    errors={"base": "invalid_probe_bounds"},
+                    description_placeholders={"entity": review_entity},
+                )
+            self._pending_review_entities.pop(0)
+            if self._pending_review_entities:
+                next_entity = self._pending_review_entities[0]
+                return self.async_show_form(
+                    step_id="probe_review",
+                    data_schema=_probe_review_schema(learned_bounds, next_entity),
+                    description_placeholders={"entity": next_entity},
+                )
+            entry_input = self._pending_probe_input
+            return self.async_create_entry(
+                title=f"CCT Rescale: {entity_ids[0]}",
+                data={
+                    **entry_input,
+                    CONF_ENTITIES: entity_ids,
+                    CONF_ENTITY_REFERENCES: [
+                        store_entity_reference(self.hass, entity_id)
+                        for entity_id in entity_ids
+                    ],
+                    CONF_HIDE_ORIGINAL_ENTITIES: entry_input.get(
+                        CONF_HIDE_ORIGINAL_ENTITIES, True
+                    ),
+                    CONF_LEARNED_BOUNDS: learned_bounds,
+                },
+            )
+        return self.async_show_form(
+            step_id="probe_review",
+            data_schema=_probe_review_schema(learned_bounds, review_entity),
+            description_placeholders={"entity": review_entity},
         )
 
     @staticmethod
@@ -244,6 +357,31 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
                             ),
                             errors=errors,
                         )
+                    self._pending_probe_input = user_input
+                    self._pending_probe_entities = selected_entities
+                    self._pending_probe_bounds = previous_bounds
+                    self._pending_review_entities = list(previous_bounds)
+                    if not self._pending_review_entities:
+                        return self.async_create_entry(
+                            data={
+                                **user_input,
+                                CONF_ENTITIES: selected_entities,
+                                CONF_ENTITY_REFERENCES: [
+                                    store_entity_reference(self.hass, target)
+                                    for target in selected_entities
+                                ],
+                                CONF_HIDE_ORIGINAL_ENTITIES: user_input.get(
+                                    CONF_HIDE_ORIGINAL_ENTITIES, True
+                                ),
+                                CONF_LEARNED_BOUNDS: previous_bounds,
+                            }
+                        )
+                    first_entity = self._pending_review_entities[0]
+                    return self.async_show_form(
+                        step_id="probe_review",
+                        data_schema=_probe_review_schema(previous_bounds, first_entity),
+                        description_placeholders={"entity": first_entity},
+                    )
                 return self.async_create_entry(
                     data={
                         **user_input,
@@ -271,4 +409,48 @@ class LightCCTRescaleOptionsFlow(config_entries.OptionsFlowWithReload):
         }
         return self.async_show_form(
             step_id="init", data_schema=_schema(defaults), errors=errors
+        )
+
+    async def async_step_probe_review(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Allow correction of measured source endpoints before saving options."""
+        selected_entities = self._pending_probe_entities
+        learned_bounds = self._pending_probe_bounds
+        review_entity = self._pending_review_entities[0]
+        if user_input is not None:
+            if not _apply_probe_review(learned_bounds, review_entity, user_input):
+                return self.async_show_form(
+                    step_id="probe_review",
+                    data_schema=_probe_review_schema(learned_bounds, review_entity),
+                    errors={"base": "invalid_probe_bounds"},
+                    description_placeholders={"entity": review_entity},
+                )
+            self._pending_review_entities.pop(0)
+            if self._pending_review_entities:
+                next_entity = self._pending_review_entities[0]
+                return self.async_show_form(
+                    step_id="probe_review",
+                    data_schema=_probe_review_schema(learned_bounds, next_entity),
+                    description_placeholders={"entity": next_entity},
+                )
+            entry_input = self._pending_probe_input
+            return self.async_create_entry(
+                data={
+                    **entry_input,
+                    CONF_ENTITIES: selected_entities,
+                    CONF_ENTITY_REFERENCES: [
+                        store_entity_reference(self.hass, entity_id)
+                        for entity_id in selected_entities
+                    ],
+                    CONF_HIDE_ORIGINAL_ENTITIES: entry_input.get(
+                        CONF_HIDE_ORIGINAL_ENTITIES, True
+                    ),
+                    CONF_LEARNED_BOUNDS: learned_bounds,
+                }
+            )
+        return self.async_show_form(
+            step_id="probe_review",
+            data_schema=_probe_review_schema(learned_bounds, review_entity),
+            description_placeholders={"entity": review_entity},
         )
